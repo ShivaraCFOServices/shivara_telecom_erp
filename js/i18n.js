@@ -55,6 +55,7 @@ window.LANG = (function () { var l = localStorage.getItem('gs_lang') || 'hinglis
 window.LANG3 = function () { return HINDI ? 'hindi' : LANG; };
 window.t = function (k, vars) {
   var s = (HINDI && I18N.hindi[k]) || (I18N[LANG] && I18N[LANG][k]) || I18N.hinglish[k] || k;
+  s = window.Words ? Words.apply(s) : s;
   if (vars) Object.keys(vars).forEach(function (v) { s = s.replace('{' + v + '}', vars[v]); });
   return s;
 };
@@ -63,4 +64,5 @@ window.setLang = function (l) { window.HINDI = l === 'hindi'; LANG = l === 'engl
 window.nextLang = function () { var c = LANG3(); return c === 'hinglish' ? 'english' : (c === 'english' ? 'hindi' : 'hinglish'); };
 window.langName = function (l) { return { hinglish: 'Hinglish', english: 'English', hindi: 'हिंदी' }[l || LANG3()]; };
 /* L(hinglish, english, hindi) — hindi is optional. */
-window.L = function (hi, en, dev) { return LANG === 'english' ? (en === undefined ? hi : en) : (HINDI && dev ? dev : hi); };
+window.L0 = function (hi, en, dev) { return LANG === 'english' ? (en === undefined ? hi : en) : (HINDI && dev ? dev : hi); };
+window.L = function (hi, en, dev) { var s = L0(hi, en, dev); return window.Words ? Words.apply(s) : s; };

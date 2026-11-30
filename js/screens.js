@@ -41,7 +41,7 @@ window.Screens = window.Screens || {};
       API.can('expense') ? tile('#/expense', 'wallet', t('expense'), t('expense_s'), 'var(--red-t)', 'var(--red)') : null,
       API.can('sale') && API.on('repair') ? tile('#/repair', 'edit', L('Repair', 'Repair', 'रिपेयर'), '…', 'var(--purple-t)', 'var(--purple)', 'repair') : null,
       tile('#/kamai', 'chart', L('Kamai aur hisaab', 'Earnings', 'कमाई और हिसाब'), L('scheme · finance · commission', 'schemes · finance · commission'), 'var(--gold-t)', 'var(--gold-d)', 'kamai'),
-      tile('#/pending', 'clock', LANG === 'hinglish' ? 'Lena / Dena' : 'Outstanding', '…', 'var(--gold-t)', 'var(--gold-d)', 'pending'),
+      tile('#/pending', 'clock', L('Lena / Dena', 'Outstanding'), '…', 'var(--gold-t)', 'var(--gold-d)', 'pending'),
       API.can('reports') || API.can('sale') ? tile('#/reports', 'chart', t('reports'), t('reports_s'), 'var(--soft)', '#444') : null
     ];
     var content = h('div', { class: 'content' }, [
@@ -57,9 +57,9 @@ window.Screens = window.Screens || {};
       kpis.appendChild(kpi(t('cash_in_hand'), money(d.cash_in_hand, true), t('margin') + ' ' + money(d.today.margin, true)));
       kpis.appendChild(kpi(t('receivable'), money(d.receivable.finance + d.receivable.udhar, true), 'Finance ' + UI.short(d.receivable.finance) + ' · Udhar ' + UI.short(d.receivable.udhar), false, '#/pending'));
       var st = wrap.querySelector('[data-tile=stock] .s'); if (st) st.textContent = d.stock.phones + ' ' + t('phones') + ' · ' + UI.short(d.stock.value) + (d.stock.aged90 ? ' · ' + d.stock.aged90 + ' ×90d' : '');
-      var rp = wrap.querySelector('[data-tile=repair] .s'); if (rp) rp.textContent = (d.open_jobs || 0) + (LANG === 'hinglish' ? ' job chal rahe' : ' open jobs');
-      var pd = wrap.querySelector('[data-tile=pending] .s'); if (pd) pd.textContent = (LANG === 'hinglish' ? 'Lena ' : 'Due ') + UI.short(d.receivable.udhar + d.receivable.finance) + ' · ' + (LANG === 'hinglish' ? 'Dena ' : 'Pay ') + UI.short(d.payable);
-      if (d.license && d.license.valid_till && d.license.valid_till < UI.today()) wrap.querySelector('.content').insertBefore(h('div', { class: 'note red mb lic-note' }, LANG === 'hinglish' ? 'Plan expire ho gaya — sirf dekh sakte hain. Accountant se baat karein.' : 'Plan expired — read-only. Contact your accountant.'), wrap.querySelector('.content').firstChild);
+      var rp = wrap.querySelector('[data-tile=repair] .s'); if (rp) rp.textContent = (d.open_jobs || 0) + (L(' job chal rahe', ' open jobs'));
+      var pd = wrap.querySelector('[data-tile=pending] .s'); if (pd) pd.textContent = (L('Lena ', 'Due ')) + UI.short(d.receivable.udhar + d.receivable.finance) + ' · ' + (L('Dena ', 'Pay ')) + UI.short(d.payable);
+      if (d.license && d.license.valid_till && d.license.valid_till < UI.today()) wrap.querySelector('.content').insertBefore(h('div', { class: 'note red mb lic-note' }, L('Plan expire ho gaya — sirf dekh sakte hain. Accountant se baat karein.', 'Plan expired — read-only. Contact your accountant.')), wrap.querySelector('.content').firstChild);
       trend.innerHTML = ''; trend.className = 'card hide'; var oldLic = wrap.querySelector('.lic-note'); if (oldLic) oldLic.remove();
       if (d.trend && d.trend.length > 1) { var max = Math.max.apply(null, d.trend.map(function (x) { return x.total; })) || 1; trend.className = 'card'; trend.appendChild(h('div', { class: 'sec', style: { margin: '0 0 8px' } }, [h('span', null, '30 ' + t('days')), h('span', null, money(d.month.sales, true) + ' · ' + d.month.bills + ' ' + t('bills'))])); trend.appendChild(h('div', { class: 'trend' }, d.trend.map(function (x) { return h('i', { class: x.total ? '' : 'z', style: { height: Math.max(3, x.total / max * 60) + 'px' }, title: x.date + ' ' + money(x.total, true) }); }))); }
       recent.innerHTML = '';
@@ -83,10 +83,15 @@ window.Screens = window.Screens || {};
   function lineAmount(l) { return (Number(l.qty) || 1) * (Number(l.rate_incl) || 0); }
   function saleTotal(d) { var g = d.lines.reduce(function (a, l) { return a + lineAmount(l); }, 0) + d.extra.reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0); return Math.round(g); }
 
+  /** Jab purana bill edit ho raha ho: upar saaf patti, aur edit chhodne ka button (warna agla naya bill purane par chadh jaata). */
+  function editBar(no, quit) { return h('div', { class: 'note red', style: { margin: '8px 12px 0', display: 'flex', alignItems: 'center', gap: '8px' } }, [h('div', { style: { flex: 1 } }, no + ' ' + L('edit ho raha hai. Save karne par yahi number rahega.', 'is being edited. It keeps this number on save.')), h('button', { class: 'btn ghost', style: { width: 'auto', padding: '0 12px', height: '36px', flex: '0 0 auto' }, onClick: quit }, L('Edit chhodo', 'Leave edit'))]); }
+  window.EditBar = editBar;
   S.sale = function () {
     var d = loadDraft();
     if (d.result) return saleDone(d);
-    return d.step === 2 ? salePayment(d) : saleItems(d);
+    var scr = d.step === 2 ? salePayment(d) : saleItems(d);
+    if (d.edit_id) scr.insertBefore(editBar(d.edit_no, function () { clearDraft(); location.hash = '#/sales'; App.render(); }), scr.children[1] || null);
+    return scr;
   };
 
   function saleHeader(d, step) {
@@ -157,7 +162,7 @@ window.Screens = window.Screens || {};
       S.saleTop ? S.saleTop(d, function () { saveDraft(d); App.render(); }) : null,
       h('div', { class: 'search' }, [icon('search'), q, h('button', { class: 'scan', 'aria-label': 'scan', onClick: function () { S.scan(function (code) { q.value = code; runSearch(code, true); }); } }, icon('scan'))]),
       results,
-      d.lines.length || d.extra.length ? h('div', { class: 'sec' }, [h('span', null, t('in_bill') + ' (' + (d.lines.length + d.extra.length) + ')')]) : h('div', { class: 'empty' }, LANG === 'hinglish' ? 'Upar IMEI ya naam type karo, ya scan karo' : 'Type IMEI or name above, or scan'),
+      d.lines.length || d.extra.length ? h('div', { class: 'sec' }, [h('span', null, t('in_bill') + ' (' + (d.lines.length + d.extra.length) + ')')]) : h('div', { class: 'empty' }, L('Upar IMEI ya naam type karo, ya scan karo', 'Type IMEI or name above, or scan')),
       lineList, extraList,
       h('div', { class: 'sec' }, [h('span', null, t('customer_opt'))]), custBox, cfBox, exBox,
       h('div', { class: 'row mt' }, [d.exchange || !API.on('exchange') ? null : h('button', { class: 'btn dash', onClick: function () { exchangeSheet(d, function () { saveDraft(d); App.render(); }); } }, t('add_exchange')), h('button', { class: 'btn dashg', onClick: function () { extraLineSheet(d, function () { saveDraft(d); App.render(); }); } }, t('add_extra'))])
@@ -195,18 +200,18 @@ window.Screens = window.Screens || {};
         API.invalidateMasters(); API.masters(true);
         sh.close();
         var v = r.variants[0]; v.full_name = (r.brand.name + ' ' + r.item.model_name + ' ' + (v.variant_name || '')).trim(); v.item_type = r.item.item_type; v.category = r.item.category;
-        if (r.variants.length > 1) { var s2 = UI.sheet(LANG === 'hinglish' ? 'Kaunsa variant bill mein?' : 'Which variant?', h('div', { class: 'card pad0 list' }, r.variants.map(function (vv) { return h('div', { class: 'item click', onClick: function () { s2.close(); vv.full_name = (r.brand.name + ' ' + r.item.model_name + ' ' + (vv.variant_name || '')).trim(); vv.item_type = r.item.item_type; vv.category = r.item.category; done(vv); } }, [h('div', { class: 'grow' }, [h('div', { class: 't' }, vv.variant_name || r.item.model_name)]), icon('chev')]); }))); return; }
+        if (r.variants.length > 1) { var s2 = UI.sheet(L('Kaunsa variant bill mein?', 'Which variant?'), h('div', { class: 'card pad0 list' }, r.variants.map(function (vv) { return h('div', { class: 'item click', onClick: function () { s2.close(); vv.full_name = (r.brand.name + ' ' + r.item.model_name + ' ' + (vv.variant_name || '')).trim(); vv.item_type = r.item.item_type; vv.category = r.item.category; done(vv); } }, [h('div', { class: 'grow' }, [h('div', { class: 't' }, vv.variant_name || r.item.model_name)]), icon('chev')]); }))); return; }
         done(v);
       }).catch(function (e) { UI.toast(e.message, 'err'); btn.disabled = false; });
     } }, t('create_add'));
-    var sh = UI.sheet(t('new_item_create'), h('div', null, [dl, h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('category')), catChips]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('brand')), brandInp]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('model')), modelInp])]), variantsWrap, h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('sale_price')), priceInp]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('min_price')), minInp])]), h('div', { class: 'note xs mb' }, 'HSN & GST ' + (LANG === 'hinglish' ? 'brand se auto lagenge · accountant review karega' : 'auto from brand · accountant reviews')), btn]));
+    var sh = UI.sheet(t('new_item_create'), h('div', null, [dl, h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('category')), catChips]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('brand')), brandInp]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('model')), modelInp])]), variantsWrap, h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('sale_price')), priceInp]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('min_price')), minInp])]), h('div', { class: 'note xs mb' }, 'HSN & GST ' + (L('brand se auto lagenge · accountant review karega', 'auto from brand · accountant reviews'))), btn]));
   }
   S.newItemSheet = newItemSheet;
 
   /** Phone created inline but not in stock → 4-field quick stock-in (creates a NoGST purchase) */
   function quickStockIn(v, done) {
-    var sup = h('input', { placeholder: LANG === 'hinglish' ? 'Kisse liya (supplier naam)' : 'Supplier name' });
-    var rate = h('input', { placeholder: LANG === 'hinglish' ? 'Landing rate (kharid daam)' : 'Landing cost', inputmode: 'numeric' });
+    var sup = h('input', { placeholder: L('Kisse liya (supplier naam)', 'Supplier name') });
+    var rate = h('input', { placeholder: L('Landing rate (kharid daam)', 'Landing cost'), inputmode: 'numeric' });
     var imei = h('input', { placeholder: 'IMEI (15 digit)', inputmode: 'numeric' });
     var isGst = h('input', { type: 'checkbox' });
     var btn = h('button', { class: 'btn gold', onClick: function () {
@@ -216,13 +221,13 @@ window.Screens = window.Screens || {};
         .then(function () { return API.call('stock.search', { q: im }); })
         .then(function (r) { sh.close(); var u = r.exact_imei; if (!u) throw new Error('unit not found'); done({ id: u.id, imei1: u.imei1, colour: u.colour, age_days: 0, landing_cost: u.landing_cost, condition: 'New' }); })
         .catch(function (e) { UI.toast(e.message, 'err'); btn.disabled = false; });
-    } }, LANG === 'hinglish' ? 'Stock mein daalo & bill mein lo' : 'Add to stock & bill');
-    var sh = UI.sheet(v.full_name, h('div', null, [h('div', { class: 'note mb' }, LANG === 'hinglish' ? 'Yeh phone stock mein nahi hai. 3 cheezein batao, stock mein aa jayega aur bill mein lag jayega. Poora purchase bill baad mein "Maal Aaya" se.' : 'Not in stock yet. Three fields and it goes to stock + this bill.'), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('supplier')), sup]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('landing')), rate]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'IMEI'), imei])]), h('label', { class: 'row small mb' }, [isGst, h('span', null, LANG === 'hinglish' ? 'GST bill mila hai (18%)' : 'GST bill received (18%)')]), btn]));
+    } }, L('Stock mein daalo & bill mein lo', 'Add to stock & bill'));
+    var sh = UI.sheet(v.full_name, h('div', null, [h('div', { class: 'note mb' }, L('Yeh phone stock mein nahi hai. 3 cheezein batao, stock mein aa jayega aur bill mein lag jayega. Poora purchase bill baad mein "Maal Aaya" se.', 'Not in stock yet. Three fields and it goes to stock + this bill.')), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('supplier')), sup]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('landing')), rate]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'IMEI'), imei])]), h('label', { class: 'row small mb' }, [isGst, h('span', null, L('GST bill mila hai (18%)', 'GST bill received (18%)'))]), btn]));
   }
 
   function customerSheet(d, done) {
     var m = API.state.masters || { parties: [] };
-    var q = h('input', { placeholder: LANG === 'hinglish' ? 'Naam ya mobile khojo…' : 'Search name or mobile…' });
+    var q = h('input', { placeholder: L('Naam ya mobile khojo…', 'Search name or mobile…') });
     var list = h('div', { class: 'card pad0 list mt' });
     function show() {
       var text = q.value.trim().toLowerCase(); list.innerHTML = '';
@@ -256,13 +261,13 @@ window.Screens = window.Screens || {};
   S.partyForm = partyForm;
 
   function exchangeSheet(d, done) {
-    var brand = h('input', { placeholder: 'vivo' }), model = h('input', { placeholder: 'Y11' }), ram = h('input', { placeholder: '4/64' }), imei = h('input', { placeholder: '15 digit', inputmode: 'numeric' }), value = h('input', { placeholder: '5000', inputmode: 'numeric' }), cond = h('input', { placeholder: LANG === 'hinglish' ? 'Theek hai, halke scratch' : 'Good, minor scratches' });
+    var brand = h('input', { placeholder: 'vivo' }), model = h('input', { placeholder: 'Y11' }), ram = h('input', { placeholder: '4/64' }), imei = h('input', { placeholder: '15 digit', inputmode: 'numeric' }), value = h('input', { placeholder: '5000', inputmode: 'numeric' }), cond = h('input', { placeholder: L('Theek hai, halke scratch', 'Good, minor scratches') });
     var grade = 'B', gradeChips = h('div', { class: 'chips' }, ['A', 'B', 'C'].map(function (g) { return h('button', { class: 'chip' + (g === grade ? ' on' : ''), onClick: function () { grade = g; Array.from(gradeChips.children).forEach(function (x) { x.classList.remove('on'); }); this.classList.add('on'); } }, g); }));
     var btn = h('button', { class: 'btn gold', onClick: function () { var im = imei.value.replace(/\D/g, ''); if (im.length !== 15) return UI.toast('IMEI 15 digit', 'err'); if (!UI.num(value.value)) return UI.toast(t('ex_value'), 'err'); var p = ram.value.split('/'); d.exchange = { brand_name: brand.value.trim() || 'Other', model_name: model.value.trim() || 'Old phone', ram: p[0] || '', storage: p[1] || '', imei: im, value: UI.num(value.value), condition: cond.value, grade: grade }; sh.close(); done(); } }, t('save'));
-    var sh = UI.sheet(t('exchange_title'), h('div', null, [h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('brand')), brand]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('model')), model])]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'RAM/Storage'), ram]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('ex_imei')), imei])]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('ex_value')), value]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('grade')), gradeChips])]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('ex_condition')), cond]), h('div', { class: 'note xs mb' }, LANG === 'hinglish' ? 'Bill par "Less: Exchange" dikhega. Purana phone stock mein "Old" ban kar aa jayega.' : 'Bill shows "Less: Exchange". Old phone enters stock as Pre-owned.'), btn]));
+    var sh = UI.sheet(t('exchange_title'), h('div', null, [h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('brand')), brand]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('model')), model])]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'RAM/Storage'), ram]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('ex_imei')), imei])]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('ex_value')), value]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('grade')), gradeChips])]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('ex_condition')), cond]), h('div', { class: 'note xs mb' }, L('Bill par "Less: Exchange" dikhega. Purana phone stock mein "Old" ban kar aa jayega.', 'Bill shows "Less: Exchange". Old phone enters stock as Pre-owned.')), btn]));
   }
   function extraLineSheet(d, done) {
-    var desc = h('input', { placeholder: LANG === 'hinglish' ? 'Tempered glass lagana / Screen guard / Charges…' : 'Fitting / charges…' }), amt = h('input', { placeholder: '200', inputmode: 'numeric' }), gst = h('input', { value: '18', inputmode: 'numeric' });
+    var desc = h('input', { placeholder: L('Tempered glass lagana / Screen guard / Charges…', 'Fitting / charges…') }), amt = h('input', { placeholder: '200', inputmode: 'numeric' }), gst = h('input', { value: '18', inputmode: 'numeric' });
     var btn = h('button', { class: 'btn gold', onClick: function () { if (!desc.value.trim() || !UI.num(amt.value)) return UI.toast(t('name') + ' + ₹', 'err'); d.extra.push({ description: desc.value.trim(), amount: UI.num(amt.value), gst_rate: UI.num(gst.value) }); sh.close(); done(); } }, t('save'));
     var sh = UI.sheet(t('add_extra'), h('div', null, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('name')), desc]), h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, '₹ (incl. GST)'), amt]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('gst')), gst])]), btn]));
     setTimeout(function () { desc.focus(); }, 60);
@@ -276,7 +281,7 @@ window.Screens = window.Screens || {};
     function paidSum() { return d.payments.reduce(function (a, p) { return a + (Number(p.amount) || 0); }, 0); }
     var balEl = h('div', { style: { fontSize: '22px', fontWeight: 800 } });
     var noteEl = h('div', { class: 'small mute', style: { padding: '0 4px' } });
-    function refresh() { var bal = Math.round((net - paidSum()) * 100) / 100; balEl.textContent = money(bal, true) + (Math.abs(bal) < 0.5 ? ' ✔' : ''); balEl.className = Math.abs(bal) < 0.5 ? 'green' : (bal < 0 ? 'red' : ''); balEl.style.cssText = 'font-size:22px;font-weight:800'; noteEl.textContent = bal > 0.5 ? t('udhar_note', { n: Math.round(bal) }) : (bal < -0.5 ? (LANG === 'hinglish' ? 'Payment bill se zyada hai' : 'Payment exceeds bill') : ''); saveDraft(d); }
+    function refresh() { var bal = Math.round((net - paidSum()) * 100) / 100; balEl.textContent = money(bal, true) + (Math.abs(bal) < 0.5 ? ' ✔' : ''); balEl.className = Math.abs(bal) < 0.5 ? 'green' : (bal < 0 ? 'red' : ''); balEl.style.cssText = 'font-size:22px;font-weight:800'; noteEl.textContent = bal > 0.5 ? t('udhar_note', { n: Math.round(bal) }) : (bal < -0.5 ? (L('Payment bill se zyada hai', 'Payment exceeds bill')) : ''); saveDraft(d); }
     var rows = h('div');
     function renderRows() {
       rows.innerHTML = '';
@@ -284,7 +289,7 @@ window.Screens = window.Screens || {};
         var mode = modes.filter(function (m) { return m.id === p.mode_id; })[0] || {};
         var amt = h('input', { class: 'amt', value: p.amount || '', inputmode: 'numeric', onInput: function () { p.amount = UI.num(amt.value); refresh(); } });
         var ref = mode.kind === 'Finance' || mode.kind === 'Card' ? h('input', { placeholder: t('ref_no'), value: p.ref_no || '', style: { height: '40px', marginTop: '8px', fontSize: '13px' }, onInput: function () { p.ref_no = ref.value; saveDraft(d); } }) : null;
-        rows.appendChild(h('div', { class: 'payrow', style: { flexWrap: 'wrap' } }, [h('div', { class: 'avatar', style: { background: mode.kind === 'Finance' ? 'var(--gold-t)' : mode.kind === 'Cash' ? 'var(--green-t)' : 'var(--blue-t)', color: mode.kind === 'Finance' ? 'var(--gold-d)' : mode.kind === 'Cash' ? 'var(--green)' : 'var(--blue)' } }, icon(mode.kind === 'Cash' ? 'wallet' : mode.kind === 'Finance' ? 'bank' : 'card', 18)), h('div', { class: 'grow' }, [h('div', { class: 'b' }, mode.name || p.mode_name), h('div', { class: 'xs mute' }, mode.kind === 'Finance' ? (LANG === 'hinglish' ? 'Company degi (DA) · ' : 'Finance co. pays · ') + t('finance_pending') : mode.kind === 'Credit' ? t('udhar_days') : 'Down payment')]), amt, h('button', { class: 'iconbtn', style: { color: 'var(--mute)', width: '32px' }, onClick: function () { d.payments.splice(i, 1); renderRows(); refresh(); } }, icon('x', 16)), ref ? h('div', { style: { flexBasis: '100%' } }, ref) : null]));
+        rows.appendChild(h('div', { class: 'payrow', style: { flexWrap: 'wrap' } }, [h('div', { class: 'avatar', style: { background: mode.kind === 'Finance' ? 'var(--gold-t)' : mode.kind === 'Cash' ? 'var(--green-t)' : 'var(--blue-t)', color: mode.kind === 'Finance' ? 'var(--gold-d)' : mode.kind === 'Cash' ? 'var(--green)' : 'var(--blue)' } }, icon(mode.kind === 'Cash' ? 'wallet' : mode.kind === 'Finance' ? 'bank' : 'card', 18)), h('div', { class: 'grow' }, [h('div', { class: 'b' }, mode.name || p.mode_name), h('div', { class: 'xs mute' }, mode.kind === 'Finance' ? (L('Company degi (DA) · ', 'Finance co. pays · ')) + t('finance_pending') : mode.kind === 'Credit' ? t('udhar_days') : 'Down payment')]), amt, h('button', { class: 'iconbtn', style: { color: 'var(--mute)', width: '32px' }, onClick: function () { d.payments.splice(i, 1); renderRows(); refresh(); } }, icon('x', 16)), ref ? h('div', { style: { flexBasis: '100%' } }, ref) : null]));
         if (S.financeFields) { var ff = S.financeFields(p, mode, function () { saveDraft(d); }); if (ff) rows.appendChild(ff); }
       });
     }
@@ -295,12 +300,12 @@ window.Screens = window.Screens || {};
     tmpl.addEventListener('change', function () { d.template = tmpl.value; saveDraft(d); });
     var saveBtn = h('button', { class: 'btn gold', onClick: function () {
       var bal = net - paidSum();
-      if (bal < -0.5) return UI.toast(LANG === 'hinglish' ? 'Payment bill se zyada hai' : 'Payment exceeds bill', 'err');
+      if (bal < -0.5) return UI.toast(L('Payment bill se zyada hai', 'Payment exceeds bill'), 'err');
       if (bal > 0.5 && !d.customer) return UI.toast(t('udhar_note', { n: Math.round(bal) }), 'err');
-      var missing = ((API.state.masters.customFields || []).filter(function (f) { return f.screen === 'Sale' && (f.required === true || f.required === 'true') && !(d.extra_fields || {})[f.id]; }))[0]; if (missing) return UI.toast(missing.label + ' ' + (LANG === 'hinglish' ? 'bharna zaroori hai (Item step → More)' : 'is required'), 'err');
+      var missing = ((API.state.masters.customFields || []).filter(function (f) { return f.screen === 'Sale' && (f.required === true || f.required === 'true') && !(d.extra_fields || {})[f.id]; }))[0]; if (missing) return UI.toast(missing.label + ' ' + (L('bharna zaroori hai (Item step → More)', 'is required')), 'err');
       saveBtn.disabled = true; saveBtn.innerHTML = '<span class="spin"></span>';
-      var payload = { customer: d.customer || {}, lines: d.lines.map(function (l) { return { variant_id: l.variant_id, unit_id: l.unit_id, qty: l.qty, rate_incl: l.rate_incl }; }), extra_lines: d.extra, payments: d.payments.filter(function (p) { return p.amount > 0; }).map(function (p) { return { mode_id: p.mode_id, amount: p.amount, ref_no: p.ref_no, finance: p.finance }; }), exchange: d.exchange, template: tmpl.value, salesperson: API.state.user.name, extra: d.extra_fields || {}, sale_type: d.sale_type || '', override_credit: !!d.override_credit };
-      API.call('sales.create', payload).then(function (r) { d.result = r; d.whatsapp = whats.checked; saveDraft(d); API.invalidateMasters(); App.render(); }).catch(function (e) { saveBtn.disabled = false; saveBtn.textContent = t('save_print'); if (/seema paar karke/.test(e.message) && API.can('edit_all')) { UI.confirm(e.message.replace(/ — phir bhi.*$/, '') + '. ' + L('Phir bhi bill banayein?', 'Make the bill anyway?')).then(function (ok) { if (ok) { d.override_credit = true; saveDraft(d); saveBtn.click(); } }); return; } UI.toast(e.message, 'err', 6000); });
+      var payload = { customer: d.customer || {}, lines: d.lines.map(function (l) { return { variant_id: l.variant_id, unit_id: l.unit_id, qty: l.qty, rate_incl: l.rate_incl }; }), extra_lines: d.extra, payments: d.payments.filter(function (p) { return p.amount > 0; }).map(function (p) { return { mode_id: p.mode_id, amount: p.amount, ref_no: p.ref_no, finance: p.finance }; }), exchange: d.exchange, template: tmpl.value, salesperson: API.state.user.name, extra: d.extra_fields || {}, sale_type: d.sale_type || '', override_credit: !!d.override_credit, _draft: { lines: d.lines, extra: d.extra, payments: d.payments, customer: d.customer, exchange: d.exchange, template: tmpl.value, extra_fields: d.extra_fields || {}, sale_type: d.sale_type || '' } };
+      (d.edit_id ? API.call('docs.edit', { type: 'sale', id: d.edit_id, data: payload }).then(function (x) { return API.call('sales.get', { id: x.id }); }) : API.call('sales.create', payload)).then(function (r) { d.edit_id = ''; d.result = r; d.whatsapp = whats.checked; saveDraft(d); API.invalidateMasters(); App.render(); }).catch(function (e) { saveBtn.disabled = false; saveBtn.textContent = t('save_print'); if (/seema paar karke/.test(e.message) && API.can('edit_all')) { UI.confirm(e.message.replace(/ — phir bhi.*$/, '') + '. ' + L('Phir bhi bill banayein?', 'Make the bill anyway?')).then(function (ok) { if (ok) { d.override_credit = true; saveDraft(d); saveBtn.click(); } }); return; } UI.toast(e.message, 'err', 6000); });
     } }, t('save_print'));
     renderRows(); refresh();
     wrap.appendChild(h('div', { class: 'content' }, [
@@ -349,7 +354,7 @@ window.Screens = window.Screens || {};
       ]);
       body.innerHTML = '';
       body.appendChild(chips);
-      body.appendChild(h('div', { class: 'sec' }, [h('span', null, level === 'brand' ? t('brandwise') : level === 'model' ? (LANG === 'hinglish' ? 'Model-wise' : 'By model') : (LANG === 'hinglish' ? 'Variant-wise · tap → IMEI' : 'By variant · tap → IMEI')), h('span', null, t('qty') + ' · ' + t('stock_value'))]));
+      body.appendChild(h('div', { class: 'sec' }, [h('span', null, level === 'brand' ? t('brandwise') : level === 'model' ? (L('Model-wise', 'By model')) : (L('Variant-wise · tap → IMEI', 'By variant · tap → IMEI'))), h('span', null, t('qty') + ' · ' + t('stock_value'))]));
       var list = h('div', { class: 'card pad0 list' });
       if (!r.groups.length && !r.accessories.length) list.appendChild(h('div', { class: 'empty' }, t('no_match')));
       r.groups.forEach(function (g) {
@@ -357,7 +362,7 @@ window.Screens = window.Screens || {};
         var subline = level === 'brand' ? g.model_count + ' ' + t('models') + (Object.keys(g.rams).length ? ' · ' + Object.keys(g.rams).map(function (k) { return k + 'GB: ' + g.rams[k]; }).join(' · ') : '') : level === 'model' ? Object.keys(g.rams).map(function (k) { return k + 'GB: ' + g.rams[k]; }).join(' · ') : Object.keys(g.colours).map(function (k) { return k + ' ' + g.colours[k]; }).join(' · ') + (g.sale_price ? ' · ' + money(g.sale_price, true) : '');
         list.appendChild(h('a', { href: href, class: 'item click' }, [h('div', { class: 'avatar', style: { background: 'var(--blue-t)', color: 'var(--blue)' } }, UI.initials(g.brand)), h('div', { class: 'grow' }, [h('div', { class: 't' }, g.name), h('div', { class: 's' }, [subline, g.aged90 ? h('span', { class: 'red b' }, ' · ' + g.aged90 + ' ×90d') : null, g.old ? h('span', { class: 'goldc b' }, ' · ' + g.old + ' old') : null])]), h('div', { class: 'amt' }, [g.qty + ' ' + t('pcs'), h('div', { class: 's' }, UI.short(g.value))]), icon('chev')]));
       });
-      r.accessories.forEach(function (a) { list.appendChild(h('div', { class: 'item' }, [h('div', { class: 'avatar', style: { background: 'var(--soft)', color: '#444' } }, 'Ac'), h('div', { class: 'grow' }, [h('div', { class: 't' }, a.name), h('div', { class: 's' }, (LANG === 'hinglish' ? 'qty item · ' : 'qty item · ') + money(a.sale_price, true))]), h('div', { class: 'amt' }, [a.qty + ' ' + t('pcs'), h('div', { class: 's' }, UI.short(a.value))])])); });
+      r.accessories.forEach(function (a) { list.appendChild(h('div', { class: 'item' }, [h('div', { class: 'avatar', style: { background: 'var(--soft)', color: '#444' } }, 'Ac'), h('div', { class: 'grow' }, [h('div', { class: 't' }, a.name), h('div', { class: 's' }, (L('qty item · ', 'qty item · ')) + money(a.sale_price, true))]), h('div', { class: 'amt' }, [a.qty + ' ' + t('pcs'), h('div', { class: 's' }, UI.short(a.value))])])); });
       body.appendChild(list);
       if (r.totals.aged90) body.appendChild(h('a', { href: '#/stock?level=variant&age_min=90', class: 'row mt small mute', style: { padding: '0 4px' } }, [h('span', { style: { flex: '0 0 8px', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--red)' } }), h('span', null, r.totals.aged90 + ' ' + t('dead') + ' →')]));
     }).catch(function (e) { body.innerHTML = ''; UI.toast(e.message, 'err'); });

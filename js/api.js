@@ -59,7 +59,7 @@ window.API = (function () {
 
   function login(username, password) {
     return call('auth.login', { username: username, password: password }).then(function (d) {
-      state.token = d.token; state.user = d.user; state.settings = d.settings || {}; setModules(d.modules);
+      state.token = d.token; state.user = d.user; state.settings = d.settings || {}; setModules(d.modules); if (d.words) state.words = d.words;
       localStorage.setItem(KEY + '_token', d.token);
       localStorage.setItem(KEY + '_user', JSON.stringify(d.user));
       localStorage.setItem(KEY + '_lastuser', username);
@@ -70,7 +70,7 @@ window.API = (function () {
   function restore() {
     if (!state.token) return Promise.resolve(null);
     try { state.user = JSON.parse(localStorage.getItem(KEY + '_user') || 'null'); } catch (e) { state.user = null; }
-    return call('auth.me').then(function (d) { state.user = d.user; state.settings = d.settings || {}; setModules(d.modules); localStorage.setItem(KEY + '_user', JSON.stringify(d.user)); swNote(); return d; }).catch(function () { logoutLocal(); return null; });
+    return call('auth.me').then(function (d) { state.user = d.user; state.settings = d.settings || {}; setModules(d.modules); if (d.words) state.words = d.words; localStorage.setItem(KEY + '_user', JSON.stringify(d.user)); swNote(); return d; }).catch(function () { logoutLocal(); return null; });
   }
   function logout() { return call('auth.logout').catch(function () { }).then(logoutLocal); }
   function logoutLocal() { state.token = ''; state.user = null; state.masters = null; localStorage.removeItem(KEY + '_token'); localStorage.removeItem(KEY + '_user'); clearFast(); swNote(); }

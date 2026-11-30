@@ -5,7 +5,7 @@ function __persist() { try { localStorage.setItem(__storeKey, JSON.stringify(__s
 function __makeSheet(name) {
   var rows = __store.sheets[name] = __store.sheets[name] || [];
   var sh = {
-    getName: function () { return name; }, getLastRow: function () { return rows.length; }, getLastColumn: function () { var m = 0; rows.forEach(function (r) { if (r.length > m) m = r.length; }); return m; }, setFrozenRows: function () { return sh; },
+    getName: function () { return name; }, deleteRows: function (start, n) { rows.splice(start - 1, n || 1); __persist(); return sh; }, deleteRow: function (start) { rows.splice(start - 1, 1); __persist(); return sh; }, getLastRow: function () { return rows.length; }, getLastColumn: function () { var m = 0; rows.forEach(function (r) { if (r.length > m) m = r.length; }); return m; }, setFrozenRows: function () { return sh; },
     getRange: function (r, c, nr, nc) {
       nr = nr || 1; nc = nc || 1;
       var rng = {

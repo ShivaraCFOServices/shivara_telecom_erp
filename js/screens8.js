@@ -203,6 +203,7 @@
 
   // ---------- PDF on demand ----------
   S.pdfBtn = function (sale) {
+    if (!API.on('bill_pdf')) return null;
     if (!sale || !sale.id || API.state.demo) return null;
     var label = L('PDF kholo (download / print)', 'Open PDF (download / print)', 'PDF खोलें (डाउनलोड / प्रिंट)');
     // The tab is opened at the tap itself (a tab opened later, after the server answers, gets blocked on phones) and pointed at the PDF once it is ready.
@@ -229,7 +230,7 @@
   function featureList(list, opts) {
     var G = GROUPS(), out = [], state = {};
     Object.keys(G).forEach(function (g) {
-      var rows = list.filter(function (x) { return x.group === g; }); if (!rows.length) return;
+      var rows = list.filter(function (x) { return x.group === g && (opts.admin || !x.admin); }); if (!rows.length) return;
       out.push(h('div', { class: 'sec' }, [h('span', null, G[g])]));
       out.push(h('div', { class: 'card' }, rows.map(function (x) {
         var en = h('input', { type: 'checkbox', checked: x.enabled, disabled: x.locked && !opts.admin, style: { flex: '0 0 20px' }, onChange: function () { state[x.module] = state[x.module] || {}; state[x.module].enabled = en.checked; } });
@@ -259,7 +260,7 @@
       var locks = {}, list = h('div');
       d.list.forEach(function (x) { var lk = h('input', { type: 'checkbox', checked: x.locked, style: { flex: '0 0 20px' }, onChange: function () { locks[x.module] = lk.checked; } }); list.appendChild(h('label', { class: 'row', style: { minHeight: '42px' } }, [lk, h('span', { style: { flex: 1 } }, x.name_en), x.enabled && !x.locked ? tag('on', 'g') : tag(x.locked ? 'locked' : 'off', x.locked ? 'r' : 'y')])); });
       var btn = h('button', { class: 'btn gold mt', onClick: function () { run(btn, API.call('clients.lock', { code: c.code, lock: locks, shop_type: type.value }), L('Save ho gaya', 'Saved'), function () { sh.close(); }); } }, t('save'));
-      body.innerHTML = ''; body.appendChild(h('div', null, [F(L('Dukaan ka prakar', 'Shop type'), type), h('div', { class: 'xs mute mb' }, L('Tick = lock. Lock ki hui suvidha client khud chalu nahi kar sakta.', 'Tick = locked. A locked feature cannot be switched on by the client.')), h('div', { class: 'card' }, list), btn]));
+      body.innerHTML = ''; body.appendChild(h('div', null, [F(L('Dukaan ka prakar', 'Shop type'), type), h('div', { class: 'xs mute mb' }, L('Tick = lock. Lock ki hui suvidha client khud chalu nahi kar sakta. Edit / cancel / delete har naye client mein lock se shuru hoti hain: dena ho to tick hatao, phir us dukaan mein login karke Users mein us aadmi ko ye ijaazat do.', 'Tick = locked. A locked feature cannot be switched on by the client. Edit / cancel / delete start locked for every client: to give them, untick, then log in to that shop and give the right to the user in Users.')), h('div', { class: 'card' }, list), btn]));
     }).catch(function (e) { body.innerHTML = ''; body.appendChild(h('div', { class: 'note red' }, e.message)); });
   };
 

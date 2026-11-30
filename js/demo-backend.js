@@ -7,7 +7,7 @@ function __persist() { try { localStorage.setItem(__storeKey, JSON.stringify(__s
 function __makeSheet(name) {
   var rows = __store.sheets[name] = __store.sheets[name] || [];
   var sh = {
-    getName: function () { return name; }, getLastRow: function () { return rows.length; }, getLastColumn: function () { var m = 0; rows.forEach(function (r) { if (r.length > m) m = r.length; }); return m; }, setFrozenRows: function () { return sh; },
+    getName: function () { return name; }, deleteRows: function (start, n) { rows.splice(start - 1, n || 1); __persist(); return sh; }, deleteRow: function (start) { rows.splice(start - 1, 1); __persist(); return sh; }, getLastRow: function () { return rows.length; }, getLastColumn: function () { var m = 0; rows.forEach(function (r) { if (r.length > m) m = r.length; }); return m; }, setFrozenRows: function () { return sh; },
     getRange: function (r, c, nr, nc) {
       nr = nr || 1; nc = nc || 1;
       var rng = {
@@ -197,7 +197,7 @@ var Db = (function () {
   var ss_ = null;
   var memo_ = {}; // per-execution memo of full tables
   var CACHE_TTL = 600;
-  var CACHED_TABLES = { Profile: 1, Settings: 1, Users: 1, Brands: 1, Items: 1, Variants: 1, Parties: 1, PaymentModes: 1, Sequences: 0, CustomFields: 1 };
+  var CACHED_TABLES = { Profile: 1, Settings: 1, Users: 1, Brands: 1, Items: 1, Variants: 1, Parties: 1, PaymentModes: 1, Sequences: 0, CustomFields: 1, Ledgers: 1, PeriodLocks: 1, DocHidden: 1 };
 
   /** The current DB spreadsheet. Tenant.resolve() sets it per request (master, or a client's sheet). */
   var ssId_ = '';
@@ -211,7 +211,7 @@ var Db = (function () {
     ssId_ = ss_.getId();
     return ss_;
   }
-  function setSpreadsheet(s) { ss_ = s; ssId_ = s ? s.getId() : ''; memo_ = {}; }
+  function setSpreadsheet(s) { flushDirty(); ss_ = s; ssId_ = s ? s.getId() : ''; memo_ = {}; }
   /** Run fn against another spreadsheet, then restore (used for master ↔ client hops). */
   function withSpreadsheet(s, fn) {
     var prevSs = ss_, prevId = ssId_, prevMemo = memo_;
@@ -219,6 +219,21 @@ var Db = (function () {
     try { return fn(); } finally { ss_ = prevSs; ssId_ = prevId; memo_ = prevMemo; }
   }
   function cacheKey_(name) { if (!ssId_) ss(); return 'tbl_' + ssId_.slice(-12) + '_' + name; }
+  // ---- data version (per shop): any write changes it, so cached answers of read screens (Fast, Code.gs) are never stale ----
+  var dirty_ = {}, NOBUMP = { Sessions: 1, AuditLog: 1, Inbox: 1, PushSubs: 1, DocMeta: 1 };
+  function newVer_() { return Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
+  function bump_(id) { try { CacheService.getScriptCache().put('ver_' + String(id).slice(-12), newVer_(), 21600); } catch (e) { } }
+  /** Current data version of this shop's sheet. */
+  function version() { if (!ssId_) ss(); var c = CacheService.getScriptCache(), k = 'ver_' + ssId_.slice(-12), v = c.get(k); if (!v) { v = newVer_(); try { c.put(k, v, 21600); } catch (e) { } } return v; }
+  /** Called at the end of a request: stamps a fresh version on every sheet this request wrote to. */
+  function flushDirty() { Object.keys(dirty_).forEach(bump_); dirty_ = {}; }
+  /** Every write goes through here: first write of a request stamps a new version at once (readers stop trusting old answers). */
+  function w_(name) {
+    if (typeof __WRITES !== 'undefined') __WRITES.push(name);      // test hook: counts sheet writes
+    if (NOBUMP[name]) return;
+    if (!ssId_) ss();
+    if (!dirty_[ssId_]) { dirty_[ssId_] = 1; bump_(ssId_); }
+  }
   function sheet(name) {
     var sh = ss().getSheetByName(name);
     if (!sh) throw new Error('Table missing: ' + name + ' (run setupDatabase)');
@@ -257,6 +272,7 @@ var Db = (function () {
       if (c) { try { rows = JSON.parse(c); } catch (e) { rows = null; } }
     }
     if (!rows) {
+      if (typeof __READS !== 'undefined') __READS.push(name);      // test hook: counts real sheet reads
       var sh = sheet(name), last = sh.getLastRow();
       rows = [];
       if (last > 1) {
@@ -275,7 +291,7 @@ var Db = (function () {
     return rows;
   }
   function invalidate(name) { delete memo_[name]; CacheService.getScriptCache().remove(cacheKey_(name)); }
-  function clearCache() { memo_ = {}; CacheService.getScriptCache().removeAll(Object.keys(SCHEMA).map(function (n) { return cacheKey_(n); })); }
+  function clearCache() { w_('*'); memo_ = {}; CacheService.getScriptCache().removeAll(Object.keys(SCHEMA).map(function (n) { return cacheKey_(n); })); }
 
   function count(name) { return Math.max(0, sheet(name).getLastRow() - 1); }
   function findOne(name, key, value) {
@@ -296,7 +312,7 @@ var Db = (function () {
     var sh = sheet(name);
     var rows = objs.map(function (o) { return objToRow_(name, o); });
     var start = sh.getLastRow() + 1;
-    sh.getRange(start, 1, rows.length, headers(name).length).setValues(rows);
+    w_(name); sh.getRange(start, 1, rows.length, headers(name).length).setValues(rows);
     invalidate(name);
     return objs;
   }
@@ -307,7 +323,7 @@ var Db = (function () {
     if (!rec) throw new Error(name + ' record not found: ' + id);
     var merged = {};
     headers(name).forEach(function (k) { merged[k] = (k in patch) ? patch[k] : rec[k]; });
-    sheet(name).getRange(rec._row, 1, 1, headers(name).length).setValues([objToRow_(name, merged)]);
+    w_(name); sheet(name).getRange(rec._row, 1, 1, headers(name).length).setValues([objToRow_(name, merged)]);
     invalidate(name);
     merged._row = rec._row;
     return merged;
@@ -321,7 +337,7 @@ var Db = (function () {
       if (!rec) return;
       var merged = {};
       h.forEach(function (k) { merged[k] = (k in p.patch) ? p.patch[k] : rec[k]; });
-      sh.getRange(rec._row, 1, 1, h.length).setValues([objToRow_(name, merged)]);
+      w_(name); sh.getRange(rec._row, 1, 1, h.length).setValues([objToRow_(name, merged)]);
     });
     invalidate(name);
   }
@@ -333,7 +349,7 @@ var Db = (function () {
     if (rec) {
       var merged = {};
       h.forEach(function (k) { merged[k] = (k in obj) ? obj[k] : rec[k]; });
-      sheet(name).getRange(rec._row, 1, 1, h.length).setValues([objToRow_(name, merged)]);
+      w_(name); sheet(name).getRange(rec._row, 1, 1, h.length).setValues([objToRow_(name, merged)]);
       invalidate(name);
       return merged;
     }
@@ -358,7 +374,14 @@ var Db = (function () {
   }
 
   /** Atomic sequence: returns the formatted next number for a series (e.g. INV/007). */
+  var forced_ = {}, lastSeq_ = null;
+  /** The Sequences row used by the last nextNumber() call (so callers need not read the tab again). */
+  function lastSeq() { return lastSeq_; }
+  /** Docs.edit: agla number isi series ka yahi ho (ek baar). Bina argument = saaf. */
+  function forceNumber(series, no) { if (series === undefined) forced_ = {}; else forced_[series] = no; }
   function nextNumber(series) {
+    lastSeq_ = null;
+    if (forced_[series]) { var fno = forced_[series]; delete forced_[series]; return fno; }
     var lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
@@ -368,9 +391,10 @@ var Db = (function () {
       var fy = currentFy_();
       var n = Number(seq.next_no) || 1;
       if (seq.fy && seq.fy !== fy && Db.setting('reset_series_on_fy', 'true') === 'true') n = 1;
-      var formatted = seq.prefix + pad_(n, 3);
-      sheet('Sequences').getRange(seq._row, 1, 1, headers('Sequences').length)
-        .setValues([objToRow_('Sequences', { series: seq.series, prefix: seq.prefix, next_no: n + 1, fy: fy, bill_type: seq.bill_type })]);
+      var fyShort = fy.slice(2), formatted = String(seq.prefix || '').split('{FY}').join(fyShort) + pad_(n, Number(seq.pad) || 3) + String(seq.suffix || '').split('{FY}').join(fyShort);      // dukaan ki apni series (Series.gs)
+      w_('Sequences'); sheet('Sequences').getRange(seq._row, 1, 1, headers('Sequences').length)
+        .setValues([objToRow_('Sequences', { series: seq.series, prefix: seq.prefix, next_no: n + 1, fy: fy, bill_type: seq.bill_type, pad: seq.pad || '', suffix: seq.suffix || '', check: seq.check || '' })]);
+      lastSeq_ = seq; lastSeq_._n = n;
       invalidate('Sequences');
       return formatted;
     } finally { lock.releaseLock(); }
@@ -378,6 +402,7 @@ var Db = (function () {
 
   /** Physically delete rows (archive only). rowNumbers = sheet row indexes; deletes bottom-up in contiguous blocks. */
   function deleteRows(name, rowNumbers) {
+    w_(name);
     if (!rowNumbers || !rowNumbers.length) return;
     var sh = sheet(name), rows = rowNumbers.slice().sort(function (a, b) { return b - a; });
     var i = 0;
@@ -385,7 +410,7 @@ var Db = (function () {
     invalidate(name);
   }
 
-  return { ss: ss, setSpreadsheet: setSpreadsheet, withSpreadsheet: withSpreadsheet, deleteRows: deleteRows, all: all, count: count, findOne: findOne, byId: byId, where: where, index: index, appendRows: appendRows, update: update, updateMany: updateMany, upsertBy: upsertBy, setting: setting, settingsMap: settingsMap, newId: newId, nextNumber: nextNumber, invalidate: invalidate, clearCache: clearCache, sheet: sheet };
+  return { ss: ss, setSpreadsheet: setSpreadsheet, withSpreadsheet: withSpreadsheet, deleteRows: deleteRows, all: all, count: count, findOne: findOne, byId: byId, where: where, index: index, appendRows: appendRows, update: update, updateMany: updateMany, upsertBy: upsertBy, setting: setting, settingsMap: settingsMap, newId: newId, nextNumber: nextNumber, invalidate: invalidate, clearCache: clearCache, sheet: sheet, objToRow: objToRow_, headers: headers, forceNumber: forceNumber, lastSeq: lastSeq, version: version, flushDirty: flushDirty };
 })();
 
 // ---------- small utils ----------
@@ -492,7 +517,8 @@ function esc_(s) { return String(s === undefined || s === null ? '' : s).replace
  * Roles: super_admin (accountant/console), owner (shop), staff (owner-defined), accountant (client's own CA: accounts+GST only)
  */
 var Auth = (function () {
-  var PERMS = ['sale', 'purchase', 'stock', 'expense', 'reports', 'parties', 'items', 'edit_own', 'edit_all', 'delete', 'users', 'settings', 'accounts', 'gst', 'console', 'schemes'];
+  var PERMS = ['sale', 'purchase', 'stock', 'expense', 'reports', 'parties', 'items', 'edit_own', 'edit_all', 'delete', 'users', 'settings', 'accounts', 'gst', 'console', 'schemes', 'doc_edit', 'doc_cancel', 'doc_delete'];
+  var ADMIN_ONLY = ['console', 'gst', 'doc_edit', 'doc_cancel', 'doc_delete'];
   var ROLE_DEFAULTS = {
     super_admin: PERMS.slice(),
     owner: ['sale', 'purchase', 'stock', 'expense', 'reports', 'parties', 'items', 'edit_own', 'edit_all', 'delete', 'users', 'settings', 'accounts', 'schemes'],
@@ -531,18 +557,21 @@ var Auth = (function () {
     Db.appendRows('Sessions', [{ token: token, user_id: user.id, created_at: nowIso_(), expires_at: Utilities.formatDate(exp, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss"), device: String(p.device || '').slice(0, 120) }]);
     Db.update('Users', user.id, { last_login: nowIso_() });
     Audit.log(user, 'LOGIN', 'Users', user.id, null, p.device);
-    return { token: token, user: publicUser(user), expires_at: exp.toISOString(), settings: publicSettings_(), modules: Profile.map(), version: Db.setting('app_version', '1.0.0'), license: License.info() };
+    try { Biz.touch(user); } catch (eT) { }                // Console: is client ne aakhri baar kab login kiya
+    return { token: token, user: publicUser(user), expires_at: exp.toISOString(), settings: publicSettings_(), modules: Profile.map(), words: Words.def(), version: Db.setting('app_version', '1.0.0'), license: License.info() };
   }
 
   function logout(ctx) {
-    if (ctx.token) Db.upsertBy('Sessions', 'token', { token: ctx.token, expires_at: nowIso_() });
+    if (ctx.token) { Db.upsertBy('Sessions', 'token', { token: ctx.token, expires_at: nowIso_() }); try { CacheService.getScriptCache().remove('ses_' + Db.ss().getId().slice(-12) + '_' + ctx.token); } catch (e) { } }
     return { ok: true };
   }
 
   function userFromToken(token) {
     if (!token) return null;
-    var s = Db.findOne('Sessions', 'token', token);
-    if (!s) return null;
+    // Sessions tab har request par padhna dheema hai: token ka jawab 10 minute cache mein rehta hai (logout par turant hat jaata hai)
+    var ck = 'ses_' + Db.ss().getId().slice(-12) + '_' + token, cache = CacheService.getScriptCache(), s = null, hit = cache.get(ck);
+    if (hit) { try { s = JSON.parse(hit); } catch (e) { s = null; } }
+    if (!s) { s = Db.findOne('Sessions', 'token', token); if (!s) return null; try { cache.put(ck, JSON.stringify({ user_id: s.user_id, expires_at: s.expires_at }), 600); } catch (e2) { } }
     if (new Date(s.expires_at) < new Date()) return null;
     var u = Db.byId('Users', s.user_id);
     if (!u || String(u.active) === 'false') return null;
@@ -567,16 +596,28 @@ var Auth = (function () {
   }
 
   // ---- user management (owner / super_admin) ----
-  function listUsers(ctx) { require(ctx.user, 'users'); return Db.all('Users').map(publicUser); }
+  /** The software company's own login (super admin) is kept in every shop so support can sign in — the shop's people never see it or touch it. */
+  function listUsers(ctx) { require(ctx.user, 'users'); var mine = ctx.user.role === 'super_admin'; return Db.all('Users').filter(function (u) { return mine || u.role !== 'super_admin'; }).map(publicUser); }
   function saveUser(ctx, p) {
     require(ctx.user, 'users');
     var role = p.role || 'staff';
     if (role === 'super_admin' && ctx.user.role !== 'super_admin') throw apiError_('Sirf Super Admin hi Super Admin bana sakta hai', 403);
-    var permsArr = Array.isArray(p.permissions) && p.permissions.length ? p.permissions : ROLE_DEFAULTS[role];
+    var permsArr = (Array.isArray(p.permissions) && p.permissions.length ? p.permissions : (ROLE_DEFAULTS[role] || ROLE_DEFAULTS.staff)).filter(function (k) { return PERMS.indexOf(k) >= 0; });
+    var before = p.id ? Db.byId('Users', p.id) : null;
+    if (p.id && (!before || (before.role === 'super_admin' && ctx.user.role !== 'super_admin'))) throw apiError_('Ye user nahi mila', 404);
+    if (ctx.user.role !== 'super_admin') {
+      // A shop user can hand out only what he himself holds, and never the two that belong to the software company / accountant
+      // (console = clients, review, archive; gst = GST locks and Tally export). Those are given and taken back only by the super admin.
+      if (ROLE_DEFAULTS[role] === undefined || role === 'super_admin') throw apiError_('Ye role nahi de sakte', 403);
+      var mine = perms(ctx.user);
+      // ...and he cannot touch (not even the password of) a user who holds more than he does — otherwise he could take over that login.
+      if (before && !perms(before).every(function (k) { return mine.indexOf(k) >= 0; })) throw apiError_('Is user ke paas aapse zyada ijaazat hai, ise aap nahi badal sakte', 403);
+      permsArr = permsArr.filter(function (k, i) { return ADMIN_ONLY.indexOf(k) < 0 && mine.indexOf(k) >= 0 && permsArr.indexOf(k) === i; });
+      if (!permsArr.length) permsArr = ['sale'];
+    }
     if (p.id) {
       var patch = { name: p.name, role: role, permissions: JSON.stringify(permsArr), email: p.email || '', active: p.active !== false };
       if (p.password) { var salt = Utilities.getUuid(); patch.salt = salt; patch.pass_hash = hash(p.password, salt); }
-      var before = Db.byId('Users', p.id);
       var after = Db.update('Users', p.id, patch);
       Audit.log(ctx.user, 'ALTER', 'Users', p.id, Audit.diff(before, after, ['pass_hash', 'salt']), ctx.device);
       return publicUser(after);
@@ -626,6 +667,11 @@ var Profile = (function () {
     income: ['Upar ki kamai (commission)', 'Other income (commissions)', 'ऊपर की कमाई (कमीशन)', 'earn'],
     notes: ['Credit / Debit note', 'Credit / Debit notes', 'क्रेडिट / डेबिट नोट', 'books'],
     accounts: ['Accounts (cash, bank, khaate)', 'Accounts (cash, bank, ledgers)', 'अकाउंट्स (कैश, बैंक, खाते)', 'books'],
+    custom_words: ['Apne shabd (dukaan apne naam rakhe)', 'Own words (rename the terms)', 'अपने शब्द', 'setup'],
+    bill_pdf: ['Bill ka PDF Drive mein aur email', 'Bill PDF in Drive and by email', 'बिल का PDF Drive में और ईमेल', 'setup'],
+    doc_edit: ['Bill / voucher edit karna', 'Edit bills and vouchers', 'बिल / वाउचर एडिट करना', 'books'],
+    doc_cancel: ['Bill / voucher cancel karna', 'Cancel bills and vouchers', 'बिल / वाउचर कैंसल करना', 'books'],
+    doc_delete: ['Aakhri bill / voucher delete karna', 'Delete the last bill or voucher', 'आख़िरी बिल / वाउचर डिलीट करना', 'books'],
     partner_share: ['Partner ka munafa batwara', 'Partner profit sharing', 'पार्टनर का मुनाफ़ा बँटवारा', 'books'],
     gst: ['GST summary aur locks', 'GST summary and locks', 'GST समरी और लॉक', 'books'],
     tally: ['Tally XML export', 'Tally XML export', 'Tally XML एक्सपोर्ट', 'books'],
@@ -635,6 +681,8 @@ var Profile = (function () {
     whatsapp: ['WhatsApp share button', 'WhatsApp share button', 'WhatsApp शेयर बटन', 'setup']
   };
   var ORDER = Object.keys(MODULES);
+  /** Ye suvidha har dukaan mein LOCK se shuru hoti hain. Sirf Super Admin Console se kholta hai. */
+  var ADMIN = { doc_edit: 1, doc_cancel: 1, doc_delete: 1 };
   var ALL_ON = ORDER.reduce(function (m, k) { m[k] = true; return m; }, {});
   var TYPES = {
     retail: { name: 'Retail counter', off: ['b2b'], settings: { default_sale_type: 'Retail' } },
@@ -647,26 +695,26 @@ var Profile = (function () {
   /** Make sure every module has a row (new modules added by an update default to ON). */
   function ensure() {
     var have = rows_(), add = [];
-    ORDER.forEach(function (k) { if (!have[k]) add.push({ module: k, enabled: true, locked: false, updated_at: nowIso_() }); });
+    ORDER.forEach(function (k) { if (!have[k]) add.push({ module: k, enabled: true, locked: !!ADMIN[k], updated_at: nowIso_() }); });
     if (add.length) Db.appendRows('Profile', add);
   }
   function map() {
     var have = rows_(), out = {};
-    ORDER.forEach(function (k) { var r = have[k]; out[k] = r ? (b_(r.enabled) && !b_(r.locked)) : true; });
+    ORDER.forEach(function (k) { var r = have[k]; out[k] = r ? (b_(r.enabled) && !b_(r.locked)) : !ADMIN[k]; });
     return out;
   }
-  function on(mod) { if (!MODULES[mod]) return true; var r = rows_()[mod]; return r ? (b_(r.enabled) && !b_(r.locked)) : true; }
+  function on(mod) { if (!MODULES[mod]) return true; var r = rows_()[mod]; return r ? (b_(r.enabled) && !b_(r.locked)) : !ADMIN[mod]; }
   function requireOn(mod) { if (!on(mod)) throw apiError_('Ye suvidha is dukaan ke liye chalu nahi hai (' + mod + ')', 403); }
   function list() {
     var have = rows_();
-    return ORDER.map(function (k) { var r = have[k] || {}; return { module: k, name: MODULES[k][0], name_en: MODULES[k][1], name_hi: MODULES[k][2], group: MODULES[k][3], enabled: r.module ? b_(r.enabled) : true, locked: b_(r.locked) }; });
+    return ORDER.map(function (k) { var r = have[k] || {}; return { module: k, name: MODULES[k][0], name_en: MODULES[k][1], name_hi: MODULES[k][2], group: MODULES[k][3], enabled: r.module ? b_(r.enabled) : true, locked: r.module ? b_(r.locked) : !!ADMIN[k], admin: !!ADMIN[k] }; });
   }
   function setRaw(mod, enabled, locked) {
     var rec = { module: mod, updated_at: nowIso_() };
     if (enabled !== undefined) rec.enabled = !!enabled;
     if (locked !== undefined) rec.locked = !!locked;
     var have = rows_()[mod];
-    if (!have) { if (rec.enabled === undefined) rec.enabled = true; if (rec.locked === undefined) rec.locked = false; }
+    if (!have) { if (rec.enabled === undefined) rec.enabled = true; if (rec.locked === undefined) rec.locked = !!ADMIN[mod]; }
     Db.upsertBy('Profile', 'module', rec);
   }
   /** Owner: switch modules on/off (a locked module cannot be touched). */
@@ -674,6 +722,7 @@ var Profile = (function () {
     var have = rows_(), changed = {};
     Object.keys(p.modules || {}).forEach(function (k) {
       if (!MODULES[k]) return;
+      if (ADMIN[k] && ctx.user.role !== 'super_admin') return;      // ye sirf Console se chalti hain
       if (have[k] && b_(have[k].locked) && ctx.user.role !== 'super_admin') throw apiError_('"' + MODULES[k][0] + '" lock hai — ' + PRODUCT.name + ' se baat karein', 403);
       setRaw(k, !!p.modules[k]); changed[k] = !!p.modules[k];
     });
@@ -687,6 +736,36 @@ var Profile = (function () {
     Audit.log(ctx.user, 'LOCK', 'Profile', 'lock', p.lock || {}, ctx.device);
     return { modules: map(), list: list() };
   }
+  /**
+   * Bill ki likhawat jo naye client ko pehle se bhari milti hai (dukaan ke prakar ke hisaab se). Maalik Look & Bill design mein badal sakta hai.
+   * Bill hamesha English mein hota hai, isliye ye bhi English mein hai.
+   */
+  function billDefaults(type, shopName, city) {
+    var dealer = type === 'trading' || type === 'distributor', juris = city ? 'Subject to ' + city + ' jurisdiction.' : 'Subject to local jurisdiction.';
+    var retailTerms = ['Goods once sold will not be taken back or exchanged.',
+      'Warranty is as per the manufacturer\'s policy and is given only by the authorised service centre.',
+      'No warranty on physical damage, liquid damage or tampering.',
+      'Please check the handset, IMEI number and accessories at the time of delivery.',
+      'For finance purchases, EMI and loan terms are between the customer and the finance company.'];
+    var dealerTerms = ['Goods once sold will not be taken back.',
+      'Payment is due within the agreed credit period.',
+      'Please check quantity and IMEI numbers at the time of delivery. No claim will be accepted later.',
+      'Warranty is as per the manufacturer\'s policy through the authorised service centre.',
+      'Scheme, price drop and other claims are settled only as per the company\'s policy.'];
+    var terms = dealer ? dealerTerms : (type === 'both' ? retailTerms.concat(['Dealer bills: payment is due within the agreed credit period.']) : retailTerms);
+    return {
+      pdf_title_gst: 'TAX INVOICE', pdf_title_retail: 'INVOICE', pdf_title_repair: 'REPAIR BILL',
+      pdf_terms: terms.concat([juris]).join('\n'),
+      pdf_thankyou: dealer ? 'Thank you for your business.' : 'Thank you for shopping with ' + (shopName || 'us') + '!',
+      pdf_signature: 'Authorised Signatory', pdf_footer: 'This is a computer generated invoice.'
+    };
+  }
+  /** Khaali field hi bharta hai — jo maalik ne likh diya use nahi chhedta. */
+  function fillBillDefaults(type) {
+    var d = billDefaults(type, Db.setting('shop_name', ''), Db.setting('shop_city', '')), n = 0;
+    Object.keys(d).forEach(function (k) { if (String(Db.setting(k, '')).trim() === '') { Db.upsertBy('Settings', 'key', { key: k, value: d[k], updated_at: nowIso_() }); n++; } });
+    return n;
+  }
   /** Apply a shop type to the CURRENT shop DB (provisioning, or Settings ▸ shop type). Never touches a locked module. */
   function applyType(type, lockList) {
     var t = TYPES[type] || TYPES.both; ensure();
@@ -698,7 +777,83 @@ var Profile = (function () {
     return map();
   }
   function types() { return Object.keys(TYPES).map(function (k) { return { code: k, name: TYPES[k].name, off: TYPES[k].off }; }); }
-  return { MODULES: MODULES, ORDER: ORDER, ALL_ON: ALL_ON, on: on, requireOn: requireOn, map: map, list: list, set: set, lock: lock, setRaw: setRaw, applyType: applyType, ensure: ensure, types: types };
+  return { MODULES: MODULES, ORDER: ORDER, ALL_ON: ALL_ON, on: on, requireOn: requireOn, map: map, list: list, set: set, lock: lock, setRaw: setRaw, applyType: applyType, billDefaults: billDefaults, fillBillDefaults: fillBillDefaults, ensure: ensure, types: types };
+})();
+
+
+// ===== Words.gs =====
+/**
+ * Words — "Apne shabd": har dukaan apne dhandhe ke shabd khud rakh sakti hai (Maal Aaya ko Inward, Dealer ko Retailer, Kharcha ko Expense ...).
+ * Ek tay list hai (LIST). Dukaan jo naam likhti hai wo poore software mein dikhta hai: menu, button, title, report, sandesh — teeno bhasha mein.
+ * Jo shabd nahi badla wo jaisa hai waisa rehta hai. Naam / code / number (jo data hai) kabhi nahi badalte.
+ * Storage: setting words_json.
+ * Suvidha "custom_words" band / lock ho to dukaan shabd nahi badal sakti (jo badle hain wo rehte hain).
+ */
+var Words = (function () {
+  // key, base (jo list mein dikhta hai), setting (agar alag setting mein rakha hai), f = har bhasha mein is shabd ke roop
+  var LIST = [
+    { key: 'bill', base: 'Bill', f: { hinglish: ['bill'], hi: ['बिल'], en: ['bill', 'bills'] } },
+    { key: 'kharid', base: 'Maal Aaya', f: { hinglish: ['maal aaya', 'kharid'], hi: ['माल आया', 'ख़रीद'], en: ['purchase', 'purchases'] } },
+    { key: 'stock', base: 'Stock', f: { hinglish: ['stock'], hi: ['स्टॉक'], en: ['stock'] } },
+    { key: 'party', base: 'Party', f: { hinglish: ['party', 'parties'], hi: ['पार्टी'], en: ['party', 'parties'] } },
+    { key: 'customer', base: 'Customer', f: { hinglish: ['customer', 'grahak'], hi: ['ग्राहक'], en: ['customer', 'customers'] } },
+    { key: 'supplier', base: 'Supplier', f: { hinglish: ['supplier'], hi: ['सप्लायर'], en: ['supplier', 'suppliers'] } },
+    { key: 'dealer', base: 'Dealer', f: { hinglish: ['dealer'], hi: ['डीलर'], en: ['dealer', 'dealers'] } },
+    { key: 'kharcha', base: 'Kharcha', f: { hinglish: ['kharcha'], hi: ['ख़र्चा'], en: ['expense', 'expenses'] } },
+    { key: 'udhaar', base: 'Udhaar', f: { hinglish: ['udhaar', 'udhar'], hi: ['उधार'], en: ['udhaar'] } },
+    { key: 'scheme', base: 'Scheme', f: { hinglish: ['scheme'], hi: ['स्कीम'], en: ['scheme', 'schemes'] } },
+    { key: 'claim', base: 'Claim', f: { hinglish: ['claim'], hi: ['क्लेम'], en: ['claim', 'claims'] } },
+    { key: 'repair', base: 'Repair', f: { hinglish: ['repair'], hi: ['रिपेयर'], en: ['repair', 'repairs'] } },
+    { key: 'exchange', base: 'Exchange', f: { hinglish: ['exchange'], hi: ['एक्सचेंज'], en: ['exchange'] } },
+    { key: 'phone', base: 'Phone', f: { hinglish: ['phone'], hi: ['फ़ोन'], en: ['phone', 'phones'] } },
+    { key: 'staff', base: 'Staff', f: { hinglish: ['staff'], hi: ['स्टाफ़'], en: ['staff'] } },
+    { key: 'incentive', base: 'Incentive', f: { hinglish: ['incentive'], hi: ['इंसेंटिव'], en: ['incentive', 'incentives'] } },
+    { key: 'kamai', base: 'Kamai', f: { hinglish: ['kamai'], hi: ['कमाई'], en: ['earnings', 'income'] } },
+    { key: 'munafa', base: 'Munafa', f: { hinglish: ['munafa'], hi: ['मुनाफ़ा'], en: ['profit'] } },
+    { key: 'partner', base: 'Partner', f: { hinglish: ['partner'], hi: ['पार्टनर'], en: ['partner', 'partners'] } },
+    { key: 'dukaan', base: 'Dukaan', f: { hinglish: ['dukaan'], hi: ['दुकान'], en: ['shop'] } }
+  ];
+  function json_parse_(s) { try { return JSON.parse(s || '{}') || {}; } catch (e) { return {}; } }
+  function set_(k, v) { Db.upsertBy('Settings', 'key', { key: k, value: String(v), updated_at: nowIso_() }); }
+  function def() { return LIST; }
+  function clean_(v) { return String(v === undefined || v === null ? '' : v).replace(/[<>"'\x60\\{}\[\]\t\r\n]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24); }
+  /** { key: custom } — sirf wahi jo sach mein badle hain. */
+  function custom() {
+    var c = {}, j = json_parse_(Db.setting('words_json', ''));
+    LIST.forEach(function (w) { var v = clean_(j[w.key]); if (v && v.toLowerCase() !== w.base.toLowerCase()) c[w.key] = v; });
+    return c;
+  }
+  var memo_ = null;
+  function engine_() {
+    var c = custom(), sig = JSON.stringify(c); if (memo_ && memo_.sig === sig) return memo_;
+    var map = {}, forms = [];
+    LIST.forEach(function (w) { if (!c[w.key]) return; ['hinglish', 'hi', 'en'].forEach(function (l) { (w.f[l] || []).forEach(function (x) { var k = x.toLowerCase(); if (!map[k]) { map[k] = c[w.key]; forms.push(x); } }); }); });
+    forms.sort(function (a, b) { return b.length - a.length; });
+    var rx = null;
+    if (forms.length) { try { rx = new RegExp('(?<![\\p{L}\\p{M}\\p{N}])(' + forms.map(function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')(?![\\p{L}\\p{M}\\p{N}]|-\\d)', 'giu'); } catch (e) { rx = null; } }
+    memo_ = { sig: sig, map: map, rx: rx }; return memo_;
+  }
+  function shape_(m, c) { if (m.length > 1 && m === m.toUpperCase() && m !== m.toLowerCase()) return c.toUpperCase(); if (/^[a-z]/.test(m) && /^[A-Z][a-z]+$/.test(c)) return c.toLowerCase(); return c; }
+  /** Server se jaane wala vaakya (error, sandesh) — dukaan ke shabdon mein. */
+  function apply(s) {
+    if (!s || typeof s !== 'string') return s;
+    try { var e = engine_(); if (!e.rx) return s; e.rx.lastIndex = 0; return s.replace(e.rx, function (m) { var c = e.map[m.toLowerCase()]; return c ? shape_(m, c) : m; }); } catch (err) { return s; }
+  }
+  /** { words: { key: 'naya naam' } } — khaali / wahi purana naam = wapas pehle jaisa. */
+  function save(ctx, p) {
+    Profile.requireOn('custom_words');
+    var inw = (p && p.words) || {}, j = json_parse_(Db.setting('words_json', '')), before = custom();
+    LIST.forEach(function (w) {
+      if (!(w.key in inw)) return;
+      var v = clean_(inw[w.key]); if (v.toLowerCase() === w.base.toLowerCase()) v = '';
+      if (v) j[w.key] = v; else delete j[w.key];
+    });
+    set_('words_json', JSON.stringify(j)); memo_ = null;
+    Audit.log(ctx.user, 'ALTER', 'Settings', 'words', { from: before, to: custom() }, ctx.device);
+    return Db.settingsMap();
+  }
+  function reset() { memo_ = null; }
+  return { def: def, custom: custom, apply: apply, save: save, reset: reset };
 })();
 
 
@@ -740,14 +895,40 @@ function doPost(e) {
       if (route.perm) Auth.require(ctx.user, route.perm);
       if (!isReadAction_(action) && ctx.user.role !== 'super_admin' && License.expired()) throw apiError_('Software ka plan expire ho gaya hai — sirf dekh sakte hain. Accountant se baat karein.', 402);
     }
+    // Read screens: the same question from the same user, with no write in between, is answered from cache (no Sheet is read at all)
+    var ck = Fast.on(action) ? Fast.key(ctx, action, data) : '';
+    if (ck) { var hit = Fast.get(ck); if (hit) return ContentService.createTextOutput('{"ok":true,"data":' + hit + ',"ms":' + (Date.now() - started) + ',"cached":true,"version":' + JSON.stringify(Db.setting('app_version', '1.0.0')) + '}').setMimeType(ContentService.MimeType.JSON); }
     var result = route.fn(ctx, data);
+    if (ck) Fast.put(ck, result);
+    Db.flushDirty();
     return json_({ ok: true, data: result, ms: Date.now() - started, version: Db.setting('app_version', '1.0.0') });
   } catch (err) {
+    try { Db.flushDirty(); } catch (e2) { }
     var code = err.code || 500;
     if (code === 500) console.error(action + ': ' + (err.stack || err));
-    return json_({ ok: false, error: err.message || String(err), code: code });
+    return json_({ ok: false, error: Words.apply(err.message || String(err)), code: code });
   }
 }
+
+/**
+ * Fast — answers of read-only screens are kept for 5 minutes, keyed by shop + data version + user + question.
+ * The data version changes on ANY write to that shop's sheet (Db.w_), from the app, Telegram or the nightly job,
+ * so a cached answer is used only while nothing has changed. Bigger than 90 KB = not cached.
+ */
+var Fast = (function () {
+  var OK = /^(masters\.all|stock\.(search|summary|units)|sales\.(list|get|pending)|purchase\.(list|get)|reports\.(dashboard|daybook|gstSummary|analytics)|locks\.list|ledgers\.list|expenses\.list|accounts\.(book|pnl|partners)|outstanding\.(list|party)|repair\.(list|get)|custom\.list|profile\.get|schemes\.(list|get|claims|claimGet|margin|tds|summary)|finance\.list|used\.list|income\.list|partners\.(config|list|preview)|home\.extras|series\.list|users\.list)$/;
+  function on(action) { return OK.test(action) && typeof __NOFAST === 'undefined'; }
+  function key(ctx, action, data) {
+    try {
+      var raw = [ctx.user ? ctx.user.id : '', action, JSON.stringify(data || {}), today_()].join('|');
+      var dig = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8)).slice(0, 22);
+      return 'r_' + Db.ss().getId().slice(-12) + '_' + Db.version() + '_' + dig;
+    } catch (e) { return ''; }
+  }
+  function get(k) { try { return CacheService.getScriptCache().get(k); } catch (e) { return null; } }
+  function put(k, result) { try { var s = JSON.stringify(result === undefined ? null : result); if (s.length < 90000) CacheService.getScriptCache().put(k, s, 300); } catch (e) { } }
+  return { on: on, key: key, get: get, put: put };
+})();
 
 var ROUTES = {
   // public
@@ -757,7 +938,7 @@ var ROUTES = {
   // auth
   'auth.login': { auth: false, fn: function (ctx, d) { d.device = ctx.device; return Auth.login(d); } },
   'auth.logout': { fn: function (ctx) { return Auth.logout(ctx); } },
-  'auth.me': { fn: function (ctx) { return { user: Auth.publicUser(ctx.user), settings: Db.settingsMap(), modules: Profile.map(), version: Db.setting('app_version', '1.0.0') }; } },
+  'auth.me': { fn: function (ctx) { return { user: Auth.publicUser(ctx.user), settings: Db.settingsMap(), modules: Profile.map(), words: Words.def(), version: Db.setting('app_version', '1.0.0') }; } },
   'auth.changePassword': { fn: function (ctx, d) { return Auth.changePassword(ctx, d); } },
   'users.list': { perm: 'users', fn: function (ctx) { return Auth.listUsers(ctx); } },
   'users.save': { perm: 'users', fn: function (ctx, d) { return Auth.saveUser(ctx, d); } },
@@ -778,19 +959,19 @@ var ROUTES = {
   'stock.adjust': { perm: 'edit_all', fn: function (ctx, d) { return Stock.adjust(ctx, d); } },
 
   // sales
-  'sales.create': { perm: 'sale', fn: function (ctx, d) { return Sales.create(ctx, d); } },
+  'sales.create': { perm: 'sale', fn: function (ctx, d) { var r = Sales.create(ctx, d); Docs.remember('sale', r.sale.id, r.sale.bill_no, r.sale.series, d); return r; } },
   'sales.list': { perm: 'sale', fn: function (ctx, d) { return Sales.list(ctx, d); } },
   'sales.get': { perm: 'sale', fn: function (ctx, d) { return Sales.get(ctx, d); } },
   'sales.update': { perm: 'sale', fn: function (ctx, d) { return Sales.update(ctx, d); } },
-  'sales.cancel': { perm: 'delete', fn: function (ctx, d) { return Sales.cancel(ctx, d); } },
+  'sales.cancel': { perm: 'doc_cancel', fn: function (ctx, d) { Docs.allow(ctx, 'cancel'); return Sales.cancel(ctx, d); } },
   'sales.markReceived': { perm: 'sale', fn: function (ctx, d) { return Sales.markReceived(ctx, d); } },
   'sales.pending': { perm: 'sale', fn: function (ctx, d) { return Sales.pending(ctx, d); } },
 
   // purchases
-  'purchase.create': { perm: 'purchase', fn: function (ctx, d) { return Purchase.create(ctx, d); } },
+  'purchase.create': { perm: 'purchase', fn: function (ctx, d) { var r = Purchase.create(ctx, d); Docs.remember('purchase', r.purchase.id, r.purchase.pur_no, 'PUR', d); return r; } },
   'purchase.list': { perm: 'purchase', fn: function (ctx, d) { return Purchase.list(ctx, d); } },
   'purchase.get': { perm: 'purchase', fn: function (ctx, d) { return Purchase.get(ctx, d); } },
-  'purchase.cancel': { perm: 'delete', fn: function (ctx, d) { return Purchase.cancel(ctx, d); } },
+  'purchase.cancel': { perm: 'doc_cancel', fn: function (ctx, d) { Docs.allow(ctx, 'cancel'); return Purchase.cancel(ctx, d); } },
 
   // reports
   'reports.dashboard': { fn: function (ctx, d) { return Reports.dashboard(ctx, d); } },
@@ -803,9 +984,16 @@ var ROUTES = {
   'review.resolve': { perm: 'console', fn: function (ctx, d) { return Review.resolve(ctx, d); } },
   'locks.list': { mod: 'gst', perm: 'gst', fn: function (ctx) { return Locks.list(ctx); } },
   'locks.set': { mod: 'gst', perm: 'gst', fn: function (ctx, d) { return Locks.set(ctx, d); } },
+  'docs.get': { fn: function (ctx, d) { return Docs.get(ctx, d); } },
+  'docs.cancel': { perm: 'doc_cancel', fn: function (ctx, d) { return Docs.cancel(ctx, d); } },
+  'docs.remove': { perm: 'doc_delete', fn: function (ctx, d) { return Docs.remove(ctx, d); } },
+  'docs.edit': { perm: 'doc_edit', fn: function (ctx, d) { return Docs.edit(ctx, d); } },
+  'series.list': { perm: 'settings', fn: function (ctx) { return Series.list(ctx); } },
+  'series.save': { perm: 'settings', fn: function (ctx, d) { return Series.save(ctx, d); } },
+  'words.save': { perm: 'settings', fn: function (ctx, d) { return Words.save(ctx, d); } },
   'settings.save': { perm: 'settings', fn: function (ctx, d) { return Settings.save(ctx, d); } },
-  'pdf.link': { fn: function (ctx, d) { return Pdf.link(ctx, d); } },
-  'pdf.email': { perm: 'sale', fn: function (ctx, d) { return Pdf.email(ctx, d); } },
+  'pdf.link': { mod: 'bill_pdf', fn: function (ctx, d) { return Pdf.link(ctx, d); } },
+  'pdf.email': { mod: 'bill_pdf', perm: 'sale', fn: function (ctx, d) { return Pdf.email(ctx, d); } },
   'reports.analytics': { perm: 'reports', fn: function (ctx, d) { return Reports.analytics(ctx, d); } },
 
   // returns
@@ -820,7 +1008,7 @@ var ROUTES = {
   'ledgers.save': { perm: 'accounts', fn: function (ctx, d) { return Ledger.save(ctx, d); } },
   'expenses.add': { perm: 'expense', fn: function (ctx, d) { return Accounts.addExpense(ctx, d); } },
   'expenses.list': { perm: 'expense', fn: function (ctx, d) { return Accounts.listExpenses(ctx, d); } },
-  'expenses.cancel': { perm: 'expense', fn: function (ctx, d) { return Accounts.cancelExpense(ctx, d); } },
+  'expenses.cancel': { perm: 'doc_cancel', fn: function (ctx, d) { Docs.allow(ctx, 'cancel'); return Accounts.cancelExpense(ctx, d); } },
   'accounts.partner': { mod: 'accounts', perm: 'accounts', fn: function (ctx, d) { return Accounts.partnerTxn(ctx, d); } },
   'accounts.loan': { mod: 'accounts', perm: 'accounts', fn: function (ctx, d) { return Accounts.loanTxn(ctx, d); } },
   'accounts.contra': { mod: 'accounts', perm: 'accounts', fn: function (ctx, d) { return Accounts.contra(ctx, d); } },
@@ -835,7 +1023,7 @@ var ROUTES = {
   'outstanding.party': { fn: function (ctx, d) { return Outstanding.party(ctx, d); } },
   'outstanding.settle': { fn: function (ctx, d) { return Outstanding.settle(ctx, d); } },
   'outstanding.reallocate': { perm: 'accounts', fn: function (ctx, d) { return Outstanding.reallocate(ctx, d); } },
-  'outstanding.cancel': { perm: 'delete', fn: function (ctx, d) { return Outstanding.cancelSettlement(ctx, d); } },
+  'outstanding.cancel': { perm: 'doc_cancel', fn: function (ctx, d) { Docs.allow(ctx, 'cancel'); return Outstanding.cancelSettlement(ctx, d); } },
 
   // repair
   'repair.create': { mod: 'repair', perm: 'sale', fn: function (ctx, d) { return Repair.create(ctx, d); } },
@@ -862,12 +1050,17 @@ var ROUTES = {
   'archive.run': { perm: 'console', fn: function (ctx, d) { return Archive.run({ force: true, maxRows: d.max_rows }); } },
   'archive.search': { fn: function (ctx, d) { return Archive.searchIndex(ctx, d); } },
   'backup.run': { perm: 'console', fn: function () { return Backup.run(true); } },
+  'billing.list': { perm: 'console', fn: function (ctx, d) { return Biz.list(ctx, d); } },
+  'billing.add': { perm: 'console', fn: function (ctx, d) { return Biz.add(ctx, d); } },
+  'billing.remove': { perm: 'console', fn: function (ctx, d) { return Biz.remove(ctx, d); } },
+  'clients.export': { perm: 'console', fn: function (ctx, d) { return Biz.exportData(ctx, d); } },
+  'clients.backup': { perm: 'console', fn: function (ctx, d) { return Clients.backup(ctx, d); } },
   'reports.daybook2': { perm: 'reports', fn: function (ctx, d) { return Reports.daybook(ctx, d); } },
 
   // ---- v4: profile / modules ----
   'profile.get': { fn: function () { return { modules: Profile.map(), list: Profile.list(), types: Profile.types(), shop_type: Db.setting('shop_type', 'both') }; } },
   'profile.set': { perm: 'settings', fn: function (ctx, d) { return Profile.set(ctx, d); } },
-  'profile.type': { perm: 'settings', fn: function (ctx, d) { Profile.applyType(d.type); Audit.log(ctx.user, 'ALTER', 'Profile', 'shop_type', { to: d.type }, ctx.device); return { modules: Profile.map(), list: Profile.list(), shop_type: Db.setting('shop_type', 'both') }; } },
+  'profile.type': { perm: 'settings', fn: function (ctx, d) { Profile.applyType(d.type); Profile.fillBillDefaults(d.type); Audit.log(ctx.user, 'ALTER', 'Profile', 'shop_type', { to: d.type }, ctx.device); return { modules: Profile.map(), list: Profile.list(), shop_type: Db.setting('shop_type', 'both') }; } },
   'clients.profile': { perm: 'console', fn: function (ctx, d) { return Clients.profile(ctx, d); } },
   'clients.lock': { perm: 'console', fn: function (ctx, d) { return Clients.lock(ctx, d); } },
 
@@ -1509,9 +1702,13 @@ var Journal = (function () {
       var ro = Ledger.byName('Round Off'); var diff = round2_(dr - cr);
       rows.push({ id: Db.newId('J'), date: date, ref_type: refType, ref_id: refId, ref_no: refNo || '', ledger_id: ro.id, ledger_name: ro.name, dr: diff < 0 ? -diff : 0, cr: diff > 0 ? diff : 0, narration: 'auto round', party_id: '', created_at: nowIso_(), created_by: 'system', reversed: false });
     }
-    if (rows.length) Db.appendRows('JournalEntries', rows);
+    if (rows.length) { if (hold_) Array.prototype.push.apply(hold_, rows); else Db.appendRows('JournalEntries', rows); }
     return rows;
   }
+  /** Ek hi kaam mein kai voucher bante hon (bill + uski receipt) to sab ek saath likho: ek write kam = bill jaldi save. */
+  var hold_ = null;
+  function hold() { if (!hold_) hold_ = []; }
+  function release() { var rows = hold_; hold_ = null; if (rows && rows.length) Db.appendRows('JournalEntries', rows); }
   /** Reverse every live entry of a document (cancel). */
   function reverse(ctx, refType, refId, date, note) {
     var live = Db.all('JournalEntries').filter(function (j) { return j.ref_type === refType && j.ref_id === refId && String(j.reversed) !== 'true'; });
@@ -1536,7 +1733,7 @@ var Journal = (function () {
       return true;
     }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created_at < b.created_at ? -1 : 1); });
   }
-  return { post: post, reverse: reverse, balances: balances, entries: entries };
+  return { hold: hold, release: release, post: post, reverse: reverse, balances: balances, entries: entries };
 })();
 
 /** Accounts API: expenses, capital, loans, contra, books, statements. */
@@ -1566,7 +1763,7 @@ var Accounts = (function () {
   }
   function cancelExpense(ctx, p) {
     var e = Db.byId('Expenses', p.id); if (!e) throw apiError_('Nahi mila', 404);
-    if (e.created_by !== ctx.user.id) Auth.require(ctx.user, 'edit_all');
+    if (e.status !== 'Active') return Masters.strip(e);
     if (Locks.isSaleLocked(e.date) && ctx.user.role !== 'super_admin') throw apiError_('Yeh month band hai', 423);
     Journal.reverse(ctx, 'Expense', e.id, today_(), 'Expense cancelled');
     var after = Db.update('Expenses', e.id, { status: 'Cancelled', updated_at: nowIso_(), updated_by: ctx.user.id, version: num_(e.version) + 1 });
@@ -1811,7 +2008,6 @@ var Outstanding = (function () {
     return { allocations: rows, party: party(ctx, { party_id: pay.party_id }) };
   }
   function cancelSettlement(ctx, p) {
-    Auth.require(ctx.user, 'delete');
     var pay = Db.byId('Payments', p.id); if (!pay || pay.status === 'Void') throw apiError_('Nahi mila', 404);
     var allocs = Db.all('BillAllocations').filter(function (a) { return a.payment_id === pay.id && a.ref_type !== 'Void'; });
     Db.updateMany('BillAllocations', allocs.map(function (a) { return { id: a.id, patch: { ref_type: 'Void', amount: 0 } }; }));
@@ -1946,8 +2142,9 @@ var Sales = (function () {
     } else if (pending < -0.5) throw apiError_('Payment total (₹' + (paid + creditGiven) + ') bill se zyada hai (₹' + netPayable + ')');
 
     B2b.checkCredit(ctx, customer.party_id, creditGiven, p.override_credit);
-    var series = p.series || (p.template === 'Repair' ? 'REP' : 'INV');
-    var billNo = Db.nextNumber(series);
+    var tplNow = p.template || Db.setting('default_template', 'GST');
+    var series = p.series || (tplNow === 'Repair' ? 'REP' : (tplNow === 'Retail' && Db.setting('series_retail_separate', 'false') === 'true' && Db.findOne('Sequences', 'series', 'RET') ? 'RET' : 'INV'));
+    var billNo = Series.next(series, date);
     var sale = {
       id: saleId, bill_no: billNo, series: series, date: date, party_id: customer.party_id, cust_name: customer.name, cust_mobile: customer.mobile, cust_gstin: customer.gstin, cust_state: custState,
       salesperson: p.salesperson || ctx.user.name, taxable: sum('taxable'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), round_off: roundOff, total: total,
@@ -1963,9 +2160,12 @@ var Sales = (function () {
     Object.keys(qtyChanges).forEach(function (vid) { Stock.bumpQty_(vid, qtyChanges[vid]); });
     if (moves.length) Db.appendRows('StockMoves', moves);
     Summary.bump(date, summaryDelta_(sale, lines, payments, sumLanding, 1));
-    postSaleJournal_(ctx, sale, lines, payments, customer.party_id);
-    if (creditGiven > 0.5) Outstanding.newRef(ctx, 'Receivable', customer.party_id, 'Sale', saleId, billNo, creditGiven, date);
-    Finance.onSale(ctx, sale, payments, p.payments);
+    Journal.hold();
+    try {
+      postSaleJournal_(ctx, sale, lines, payments, customer.party_id);
+      if (creditGiven > 0.5) Outstanding.newRef(ctx, 'Receivable', customer.party_id, 'Sale', saleId, billNo, creditGiven, date);
+      Finance.onSale(ctx, sale, payments, p.payments);
+    } finally { Journal.release(); }
     Audit.log(ctx.user, 'INSERT', 'Sales', saleId, { bill_no: billNo, total: total, customer: customer.name, items: lines.length, payments: payments.map(function (x) { return x.mode_name + ' ' + x.amount; }) }, ctx.device, 1);
 
     // ---- PDF + email (never fails the sale) ----
@@ -2048,7 +2248,7 @@ var Sales = (function () {
     var returnedLineIds = {}; already.forEach(function (cn) { Db.where('SaleLines', function (l) { return l.sale_id === cn.id; }).forEach(function (l) { returnedLineIds[l.bill_item_name + '|' + l.unit_id + '|' + l.description] = 1; }); });
     lines = lines.filter(function (l) { return !returnedLineIds[l.bill_item_name + '|' + l.unit_id + '|' + l.description]; });
     if (!lines.length) throw apiError_('Yeh items pehle hi wapas ho chuke hain');
-    var date = p.date || today_(), cnId = Db.newId('S'), cnNo = Db.nextNumber('CN');
+    var date = p.date || today_(), cnId = Db.newId('S'), cnNo = Series.next('CN', date);
     var sum = function (k) { return round2_(lines.reduce(function (a, l) { return a + num_(l[k]); }, 0)); };
     var gross = sum('amount'), total = Math.round(gross), roundOff = round2_(total - gross);
     var cn = { id: cnId, bill_no: cnNo, series: 'CN', date: date, party_id: sale.party_id, cust_name: sale.cust_name, cust_mobile: sale.cust_mobile, cust_gstin: sale.cust_gstin, cust_state: sale.cust_state, salesperson: ctx.user.name, taxable: sum('taxable'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), round_off: roundOff, total: total, exchange_value: 0, net_payable: total, paid: 0, pending: 0, template: sale.template, status: 'Active', locked: false, pdf_url: '', notes: 'Goods returned against ' + sale.bill_no + (p.reason ? ' – ' + p.reason : ''), extra_json: JSON.stringify({ kind: 'Return', reason: p.reason || '' }), created_at: nowIso_(), created_by: ctx.user.id, updated_at: nowIso_(), updated_by: ctx.user.id, version: 1, doc_type: 'CreditNote', ref_id: sale.id };
@@ -2092,7 +2292,9 @@ var Sales = (function () {
   function list(ctx, p) {
     var from = p.from || today_().slice(0, 8) + '01', to = p.to || today_();
     var q = String(p.q || '').toLowerCase();
+    var gone = Docs.hidden('sale');
     var rows = Db.all('Sales').filter(function (s) {
+      if (gone[s.id]) return false;
       if (s.date < from || s.date > to) return false;
       if (p.status && s.status !== p.status) return false;
       if (p.doc_type && (s.doc_type || 'Sale') !== p.doc_type) return false;
@@ -2339,7 +2541,7 @@ var Purchase = (function () {
     if (moves.length) Db.appendRows('StockMoves', moves);
     if (payments.length) Db.appendRows('Payments', payments);
     if (type !== 'OldPhone') Summary.bump(purchase.entry_date, { purchases: total });
-    postPurchaseJournal_(ctx, purchase, payments, supplier.party_id);
+    Journal.hold(); try { postPurchaseJournal_(ctx, purchase, payments, supplier.party_id); } finally { Journal.release(); }
     if (purchase.pending > 0.5 && type !== 'OldPhone') Outstanding.newRef(ctx, 'Payable', supplier.party_id, 'Purchase', purId, purchase.pur_no, purchase.pending, purchase.entry_date);
     if (type === 'OldPhone') Used.onIntake(ctx, { id: purId, supplier_bill_no: purchase.supplier_bill_no, date: purchase.entry_date }, units, supplier);
     Audit.log(ctx.user, 'INSERT', 'Purchases', purId, { pur_no: purchase.pur_no, supplier: supplier.name, bill_no: purchase.supplier_bill_no, total: total, units: units.length }, ctx.device, 1);
@@ -2434,7 +2636,8 @@ var Purchase = (function () {
   }
   function list(ctx, p) {
     var from = p.from || today_().slice(0, 8) + '01', to = p.to || today_();
-    return Db.all('Purchases').filter(function (x) { return x.entry_date >= from && x.entry_date <= to && (!p.type || x.type === p.type) && (!p.doc_type || (x.doc_type || 'Purchase') === p.doc_type); }).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; }).slice(0, num_(p.limit) || 300).map(Masters.strip);
+    var gone = Docs.hidden('purchase');
+    return Db.all('Purchases').filter(function (x) { return !gone[x.id] && x.entry_date >= from && x.entry_date <= to && (!p.type || x.type === p.type) && (!p.doc_type || (x.doc_type || 'Purchase') === p.doc_type); }).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; }).slice(0, num_(p.limit) || 300).map(Masters.strip);
   }
   function cancel(ctx, p) {
     var pu = Db.byId('Purchases', p.id);
@@ -3489,7 +3692,7 @@ var Notify = (function () {
   /** { role | user_id, title, body, link, kind, silent } — never throws (a notification must not fail the entry that caused it). */
   function add(o) {
     try {
-      Db.appendRows('Inbox', [{ id: Db.newId('N'), ts: nowIso_(), to_role: o.user_id ? '' : (o.role || 'owner'), to_user: o.user_id || '', title: String(o.title || '').slice(0, 120), body: String(o.body || '').slice(0, 400), link: o.link || '', kind: o.kind || '', read_by: '' }]);
+      Db.appendRows('Inbox', [{ id: Db.newId('N'), ts: nowIso_(), to_role: o.user_id ? '' : (o.role || 'owner'), to_user: o.user_id || '', title: Words.apply(String(o.title || '')).slice(0, 120), body: Words.apply(String(o.body || '')).slice(0, 400), link: o.link || '', kind: o.kind || '', read_by: '' }]);
       if (!o.silent && Profile.on('push') && !quiet_() && Push.any()) Push.ring(o.user_id ? { user_id: o.user_id } : { role: o.role || 'owner' });
     } catch (e) { console.error('notify: ' + e); }
   }
@@ -3797,12 +4000,13 @@ var Backup = (function () {
     if (day !== 0 && !force) return { skipped: 'not sunday' };
     var folder = Pdf.folderFor_('Backups');
     var ss = Db.ss();
-    var copy = DriveApp.getFileById(ss.getId()).makeCopy('Backup_' + Db.setting('shop_code', 'shop') + '_' + today_(), folder);
-    var files = []; var it = folder.getFiles(); while (it.hasNext()) files.push(it.next());
+    var prefix = 'Backup_' + (Db.setting('shop_code', '') || 'master') + '_';
+    var copy = DriveApp.getFileById(ss.getId()).makeCopy(prefix + today_(), folder);
+    var files = []; var it = folder.getFiles(); while (it.hasNext()) { var bf = it.next(); if (String(bf.getName()).indexOf(prefix) === 0) files.push(bf); }      // sirf isi dukaan ke backup
     files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
     files.slice(8).forEach(function (f) { f.setTrashed(true); });
     Audit.log(null, 'BACKUP', 'Backup', copy.getId(), { name: copy.getName() }, 'nightly');
-    return { file: copy.getName(), kept: Math.min(files.length, 8) };
+    return { file: copy.getName(), kept: Math.min(files.length, 8), url: copy.getUrl ? copy.getUrl() : '' };
   }
   return { run: run };
 })();
@@ -3837,7 +4041,15 @@ var License = (function () {
     Audit.log(ctx.user, 'LICENSE', 'Settings', 'license', { valid_till: p.valid_till, plan: p.plan }, ctx.device);
     return info();
   }
-  return { expired: expired, info: info, set: set };
+  /** Raat ko: plan khatam hone se 7, 3, 1 din pehle aur usi din maalik ko sandesh. */
+  function remind() {
+    var v = validTill_(); if (!v) return null;
+    var d = Math.round((Date.parse(v + 'T00:00:00') - Date.parse(today_() + 'T00:00:00')) / 864e5);
+    if ([7, 3, 1, 0].indexOf(d) < 0) return null;
+    Notify.add({ role: 'owner', title: d === 0 ? 'Software ka plan aaj khatam ho raha hai' : 'Software ka plan ' + d + ' din mein khatam hoga', body: 'Valid till ' + v + '. Kaam rukne se pehle ' + PRODUCT.name + ' se baat karke plan badhwa lein.', link: '#/more', kind: 'licence' });
+    return d;
+  }
+  return { expired: expired, info: info, set: set, remind: remind };
 })();
 
 var Clients = (function () {
@@ -3893,12 +4105,20 @@ var Clients = (function () {
         Db.appendRows('Users', [{ id: Db.newId('U'), username: ownerUser, name: p.owner || name + ' Owner', pass_hash: Auth.hash(ownerPass, salt), salt: salt, role: 'owner', permissions: JSON.stringify(Auth.ROLE_DEFAULTS.owner), email: p.owner_email || '', active: true, created_at: nowIso_(), last_login: '' }]);
       }
       Profile.applyType(p.shop_type || 'both', Object.keys(p.lock || {}).filter(function (k) { return p.lock[k]; }));
+      Profile.fillBillDefaults(p.shop_type || 'both');          // bill ke title, terms, thank-you: prakar ke hisaab se pehle se bhare
       Db.clearCache();
     });
     var client = save(ctx, { code: code, name: name, sheet_id: ss.getId(), owner: p.owner || '', plan: p.plan || 'standard', valid_till: p.valid_till || '', notes: p.notes || '' });
     Tenant.invalidate(code);
     return { client: client, sheet_url: ss.getUrl(), app_link: client.app_link, owner_username: ownerUser,
       next_steps: [ownerUser ? 'Owner ko bhejo: link ' + (client.app_link || '(Settings ▸ app_base_url set karo)') + ' · username ' + ownerUser : 'Owner login banao: is shop ke link par admin se login ▸ Users', 'Owner: Settings ▸ Look & Bill design mein logo, colours, GSTIN, bank bharega', 'Phone par link kholo ▸ Add to Home screen → uska icon'] };
+  }
+  /** Console: ek client ka backup abhi lo (Drive ke Backups folder mein, har dukaan ke aakhri 8 rehte hain). { code } — code khaali = master. */
+  function backup(ctx, p) {
+    if (ctx.user.role !== 'super_admin') throw apiError_('Sirf Super Admin', 403); requireMaster_();
+    var out = p && p.code ? Db.withSpreadsheet(clientSs_(p.code), function () { return Backup.run(true); }) : Backup.run(true);
+    Audit.log(ctx.user, 'BACKUP', 'Clients', (p && p.code) || 'master', { file: out.file }, ctx.device);
+    return out;
   }
   function clientSs_(code) {
     requireMaster_();
@@ -3907,6 +4127,7 @@ var Clients = (function () {
   }
   /** Console: what a client has on / off / locked. */
   function profile(ctx, p) {
+    if (ctx.user.role !== 'super_admin') throw apiError_('Sirf Super Admin', 403); requireMaster_();
     return Db.withSpreadsheet(clientSs_(p.code), function () { Profile.ensure(); return { code: p.code, list: Profile.list(), shop_type: Db.setting('shop_type', 'both'), types: Profile.types() }; });
   }
   /** Console: lock / unlock modules for a client (and optionally re-apply a shop type). { code, lock:{module:bool}, shop_type } */
@@ -3914,7 +4135,7 @@ var Clients = (function () {
     if (ctx.user.role !== 'super_admin') throw apiError_('Sirf Super Admin', 403);
     var out = Db.withSpreadsheet(clientSs_(p.code), function () {
       Profile.ensure();
-      if (p.shop_type) Profile.applyType(p.shop_type);
+      if (p.shop_type) { Profile.applyType(p.shop_type); Profile.fillBillDefaults(p.shop_type); }
       Object.keys(p.lock || {}).forEach(function (k) { Profile.setRaw(k, undefined, !!p.lock[k]); });
       Db.clearCache();
       return { code: p.code, list: Profile.list(), shop_type: Db.setting('shop_type', 'both') };
@@ -3922,7 +4143,7 @@ var Clients = (function () {
     Audit.log(ctx.user, 'LOCK', 'Clients', p.code, { lock: p.lock || {}, shop_type: p.shop_type || '' }, ctx.device);
     return out;
   }
-  return { list: list, save: save, provision: provision, profile: profile, lock: lock };
+  return { list: list, save: save, provision: provision, profile: profile, lock: lock, backup: backup };
 })();
 
 /** Excel import for new clients: parties, items, opening stock (IMEI), opening balances. Frontend parses the xlsx; backend validates + writes. */
@@ -3972,6 +4193,334 @@ var Import = (function () {
 })();
 
 
+// ===== Biz.gs =====
+/**
+ * Biz — Console ke teen kaam (sirf master link par, sirf Super Admin):
+ *   1) Vasooli: kis client par kitna charge laga, kitna aaya, kitna baaki. (table ClientBilling, master sheet mein)
+ *   2) Istemal: client ne aakhri baar kab login kiya, pichhle 7 / 30 din mein kitna kaam hua. (Clients.last_seen, Clients.usage_json)
+ *   3) Data nikaalna: client jaaye ya maange to uske poore data ki saaf copy (password / session hata kar) Drive mein + Excel ka link.
+ */
+var Biz = (function () {
+  function guard_(ctx) {
+    if (!Tenant.current().master) throw apiError_('Console sirf master link par (bina ?shop=) khulta hai', 403);
+    if (ctx.user.role !== 'super_admin') throw apiError_('Sirf Super Admin', 403);
+  }
+  function iso_(n) { var d = new Date(Date.now() + n * 864e5); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+  var PRIVATE_TABLES = ['Sessions', 'PushSubs', 'Inbox'], SECRET_SETTINGS = [];
+  function day_(s) { return String(s || '').slice(0, 10); }
+  function on_(v) { return v === true || String(v) === 'true'; }
+  function r2_(n) { return Math.round(Number(n || 0) * 100) / 100; }
+  function plain_(r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; }); return o; }
+  function client_(code) { var c = Db.findOne('Clients', 'code', Tenant.clean(code)); if (!c) throw apiError_('Client nahi mila', 404); return c; }
+  function sums_() {
+    var m = {};
+    Db.all('ClientBilling').forEach(function (r) {
+      if (on_(r.void)) return;
+      var x = m[r.client_code] = m[r.client_code] || { charged: 0, paid: 0, due: 0, last_payment: '' };
+      if (r.kind === 'payment') { x.paid += Number(r.amount) || 0; if (day_(r.date) > x.last_payment) x.last_payment = day_(r.date); } else x.charged += Number(r.amount) || 0;
+    });
+    Object.keys(m).forEach(function (k) { m[k].charged = r2_(m[k].charged); m[k].paid = r2_(m[k].paid); m[k].due = r2_(m[k].charged - m[k].paid); });
+    return m;
+  }
+  /** { code? } → entries (newest first) + per-client totals + total due. */
+  function list(ctx, p) {
+    guard_(ctx);
+    var code = p && p.code ? Tenant.clean(p.code) : '', by = sums_(), total = 0;
+    Object.keys(by).forEach(function (k) { if (by[k].due > 0) total += by[k].due; });
+    var rows = Db.all('ClientBilling').filter(function (r) { return !on_(r.void) && (!code || r.client_code === code); }).map(plain_).sort(function (a, b) { return String(a.date) + String(a.created_at) < String(b.date) + String(b.created_at) ? 1 : -1; });
+    return { rows: rows.slice(0, 300), by_client: by, total_due: r2_(total) };
+  }
+  /** { code, kind: 'charge' | 'payment', amount, date, mode, notes, valid_till } — valid_till diya ho to client ka plan wahan tak badh jaata hai. */
+  function add(ctx, p) {
+    guard_(ctx);
+    var c = client_(p.code), kind = p.kind === 'payment' ? 'payment' : 'charge', amt = r2_(p.amount);
+    if (!(amt > 0)) throw apiError_('Rakam likhein');
+    var vt = day_(p.valid_till);
+    if (vt && !/^\d{4}-\d{2}-\d{2}$/.test(vt)) throw apiError_('Tareekh galat hai');
+    var rec = { id: Db.newId('CB'), client_code: c.code, date: day_(p.date) || today_(), kind: kind, amount: amt, mode: String(p.mode || '').slice(0, 30), notes: String(p.notes || '').slice(0, 200), valid_till: vt, void: false, created_at: nowIso_(), created_by: ctx.user.username };
+    Db.appendRows('ClientBilling', [rec]);
+    if (vt) { Db.update('Clients', c.id, { valid_till: vt }); Tenant.invalidate(c.code); }
+    Audit.log(ctx.user, 'INSERT', 'ClientBilling', rec.id, { client: c.code, kind: kind, amount: amt, valid_till: vt }, ctx.device);
+    return list(ctx, { code: c.code });
+  }
+  /** Galat entry hatao (rakam hisaab se nikal jaati hai; plan ki tareekh nahi badalti). */
+  function remove(ctx, p) {
+    guard_(ctx);
+    var r = Db.byId('ClientBilling', p.id); if (!r || on_(r.void)) throw apiError_('Entry nahi mili', 404);
+    Db.update('ClientBilling', r.id, { void: true });
+    Audit.log(ctx.user, 'DELETE', 'ClientBilling', r.id, { client: r.client_code, kind: r.kind, amount: r.amount }, ctx.device);
+    return list(ctx, { code: r.client_code });
+  }
+  /** Client ke login par: master ki list mein "aakhri baar dekha" aaj ki tareekh (din mein ek hi baar likhta hai). Support (Super Admin) ka login nahi ginta. */
+  function touch(user) {
+    var t = Tenant.current(); if (!t || t.master || !t.code || (user && user.role === 'super_admin')) return;
+    var code = t.code, today = today_();
+    Db.withSpreadsheet(Tenant.master(), function () { var c = Db.findOne('Clients', 'code', code); if (c && day_(c.last_seen) !== today) Db.update('Clients', c.id, { last_seen: today }); });
+  }
+  /** Raat ko, client ki sheet mein: kaam ka chhota saar master ki list mein likhta hai. */
+  function usageNight() {
+    var t = Tenant.current(); if (!t || t.master || !t.code) return null;
+    var code = t.code, d7 = iso_(-7), d30 = iso_(-30), sales = Db.all('Sales').filter(function (s) { return s.status === 'Active'; }), last = '';
+    sales.forEach(function (s) { if (day_(s.date) > last) last = day_(s.date); });
+    var u = { at: today_(), last_entry: last, entries_7d: sales.filter(function (s) { return day_(s.date) >= d7; }).length, entries_30d: sales.filter(function (s) { return day_(s.date) >= d30; }).length,
+      users: Db.all('Users').filter(function (x) { return x.role !== 'super_admin' && String(x.active) !== 'false'; }).length };
+    Db.withSpreadsheet(Tenant.master(), function () { var c = Db.findOne('Clients', 'code', code); if (c) Db.update('Clients', c.id, { usage_json: JSON.stringify(u) }); });
+    return u;
+  }
+  /** { code } → client ke poore data ki saaf copy (password, session, notification ki chaabi hata kar) Drive ke "Client Data Exports" folder mein. */
+  function exportData(ctx, p) {
+    guard_(ctx);
+    var c = client_(p.code); if (!c.sheet_id) throw apiError_('Is client ki Sheet nahi mili');
+    var it = DriveApp.getFoldersByName('Client Data Exports'), folder = it.hasNext() ? it.next() : DriveApp.createFolder('Client Data Exports');
+    var copy = DriveApp.getFileById(c.sheet_id).makeCopy(c.name + ' (' + c.code + ') data ' + today_(), folder), id = copy.getId(), cleaned = [];
+    try {
+      var ss = SpreadsheetApp.openById(id);
+      PRIVATE_TABLES.forEach(function (name) { try { var sh = ss.getSheetByName(name); if (sh && sh.getLastRow() > 1) { sh.deleteRows(2, sh.getLastRow() - 1); cleaned.push(name); } } catch (e) { } });
+      Db.withSpreadsheet(ss, function () {
+        Db.all('Users').forEach(function (u) { try { if (u.role === 'super_admin') Db.update('Users', u.id, { pass_hash: '', salt: '', active: false, email: '' }); else Db.update('Users', u.id, { pass_hash: '', salt: '' }); } catch (e) { } });
+        SECRET_SETTINGS.forEach(function (k) { try { if (Db.setting(k, '') !== '') Db.upsertBy('Settings', 'key', { key: k, value: '', updated_at: nowIso_() }); } catch (e) { } });
+        Db.clearCache();
+      });
+    } catch (e2) { try { copy.setTrashed(true); } catch (e3) { } throw apiError_('Data ki copy saaf nahi ho payi, isliye hata di: ' + (e2 && e2.message ? e2.message : e2)); }
+    Audit.log(ctx.user, 'EXPORT', 'Clients', c.code, { file: copy.getName() }, ctx.device);
+    return { file: copy.getName(), url: 'https://docs.google.com/spreadsheets/d/' + id, xlsx: 'https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx', cleaned: cleaned };
+  }
+  return { list: list, add: add, remove: remove, touch: touch, usageNight: usageNight, exportData: exportData };
+})();
+
+
+// ===== Series.gs =====
+/**
+ * Series — bill / voucher ke number ki series dukaan apne hisaab se rakhe: aage ka hissa (prefix), peeche ka hissa (suffix),
+ * kitne ank (pad), aur kis number se shuru. {FY} likhne par saal apne aap aata hai (jaise 26-27).
+ * GST ka niyam: bill number 16 akshar se lamba nahi, aur sirf A-Z, 0-9, / aur - . Yahi niyam har series par lagta hai.
+ * "Retail bill ki alag series": chalu ho to bina GST wala (Retail) bill RET series se banta hai, tax invoice INV se.
+ */
+var Series = (function () {
+  var LABELS = {
+    INV: ['Tax invoice / bill', 'Tax invoice / bill'], RET: ['Retail bill (alag series)', 'Retail bill (own series)'], REP: ['Repair bill', 'Repair bill'],
+    CN: ['Credit note (bikri wapsi)', 'Credit note'], DN: ['Debit note (kharid wapsi)', 'Debit note'], PUR: ['Kharid (maal aaya)', 'Purchase'],
+    JOB: ['Repair job card', 'Repair job card'], RCPT: ['Receipt (paisa aaya)', 'Receipt'], PAY: ['Payment (paisa diya)', 'Payment'],
+    JV: ['Journal', 'Journal'], EXP: ['Kharcha', 'Expense'], CLM: ['Scheme claim', 'Scheme claim']
+  };
+  var ORDER = ['INV', 'RET', 'REP', 'CN', 'DN', 'PUR', 'JOB', 'RCPT', 'PAY', 'JV', 'EXP', 'CLM'];
+  function fy_() { return currentFy_().slice(2); }                                  // 2026-27 → 26-27
+  function format(seq, n) { var f = fy_(); return String(seq.prefix || '').split('{FY}').join(f) + pad_(n, Number(seq.pad) || 3) + String(seq.suffix || '').split('{FY}').join(f); }
+  function ensure_() { if (!Db.findOne('Sequences', 'series', 'RET')) { Db.appendRows('Sequences', [{ series: 'RET', prefix: 'RET/', next_no: 1, fy: currentFy_(), bill_type: 'Retail', pad: 3, suffix: '' }]); Db.invalidate('Sequences'); } }
+  function list(ctx) {
+    ensure_();
+    var by = {}; Db.all('Sequences').forEach(function (s) { by[s.series] = s; });
+    return { retail_separate: Db.setting('series_retail_separate', 'false') === 'true', fy: fy_(),
+      rows: ORDER.filter(function (k) { return by[k]; }).map(function (k) { var s = by[k], n = Number(s.next_no) || 1; return { series: k, label: LABELS[k][0], label_en: LABELS[k][1], prefix: String(s.prefix || ''), suffix: String(s.suffix || ''), pad: Number(s.pad) || 3, next_no: n, sample: format(s, n) }; }) };
+  }
+  /** { series, prefix, suffix, pad, next_no }  and / or  { retail_separate: true | false } */
+  function save(ctx, p) {
+    ensure_();
+    if (p.retail_separate !== undefined) Db.upsertBy('Settings', 'key', { key: 'series_retail_separate', value: (p.retail_separate === true || String(p.retail_separate) === 'true') ? 'true' : 'false', updated_at: nowIso_() });
+    if (p.retail_separate !== undefined) ['INV', 'RET'].forEach(function (k) { Db.upsertBy('Sequences', 'series', { series: k, check: true }); });
+    if (p.series) {
+      if (!LABELS[p.series]) throw apiError_('Ye series nahi mili');
+      var lock = LockService.getScriptLock(); lock.waitLock(10000);
+      try {
+        Db.invalidate('Sequences');
+        var seq = Db.findOne('Sequences', 'series', p.series); if (!seq) throw apiError_('Ye series nahi mili');
+        var prefix = String(p.prefix === undefined ? seq.prefix : p.prefix).trim(), suffix = String(p.suffix === undefined ? (seq.suffix || '') : p.suffix).trim();
+        var pad = Math.round(Number(p.pad === undefined || p.pad === '' ? (seq.pad || 3) : p.pad)), next = Math.round(Number(p.next_no === undefined || p.next_no === '' ? seq.next_no : p.next_no));
+        if (!/^[A-Za-z0-9\/\-]*$/.test((prefix + suffix).split('{FY}').join(''))) throw apiError_('Number mein sirf A-Z, 0-9, / aur - chalte hain (GST ka niyam)');
+        if (!(pad >= 1 && pad <= 6)) throw apiError_('Ank 1 se 6 ke beech rakhein');
+        if (!(next >= 1)) throw apiError_('Shuru ka number 1 ya usse bada rakhein');
+        var after = { prefix: prefix, suffix: suffix, pad: pad }, sample = format(after, next);
+        if (sample.length > 16) throw apiError_('Number 16 akshar se lamba ho raha hai (' + sample + '). GST mein 16 se zyada nahi chalta');
+        var same = prefix === String(seq.prefix || '') && suffix === String(seq.suffix || '');
+        if (same && next < (Number(seq.next_no) || 1)) throw apiError_('Is series mein ' + ((Number(seq.next_no) || 1) - 1) + ' tak ke number ban chuke hain. Chhota number rakhna ho to aage ya peeche ka hissa bhi badlein, warna do bill ka number ek ho jaayega');
+        Db.upsertBy('Sequences', 'series', { series: seq.series, prefix: prefix, next_no: next, fy: seq.fy || currentFy_(), bill_type: seq.bill_type, pad: pad, suffix: suffix, check: true });
+        Db.invalidate('Sequences');
+        Audit.log(ctx.user, 'ALTER', 'Sequences', p.series, { from: format(seq, Number(seq.next_no) || 1), to: sample }, ctx.device);
+      } finally { lock.releaseLock(); }
+    }
+    return list(ctx);
+  }
+  function fyStart_(d) { d = String(d || '').slice(0, 10); var y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= 4 ? y : y - 1; }
+  /** Is series ki banawat ke hisaab se `no` kaunsa number hai (banawat alag ho to 0). */
+  function numberOf(seq, no) { var f = fy_(), a = String(seq.prefix || '').split('{FY}').join(f), b = String(seq.suffix || '').split('{FY}').join(f), s = String(no); if (s.indexOf(a) !== 0 || (b && s.slice(-b.length) !== b)) return 0; var mid = s.slice(a.length, s.length - b.length); return /^\d+$/.test(mid) ? Number(mid) : 0; }
+  /**
+   * Bikri ke bill / credit note ka agla number.
+   * Tez raasta: jab tak series ki banawat chhedi nahi gayi, number seedha milta hai (Sales tab padhna nahi padta).
+   * Banawat badalne ke baad (Sequences.check = true) hi dekha jaata hai ki wo number is saal pehle bana to nahi; bana ho to agla khaali number milta hai.
+   * Jab aage koi takkar bachi hi na ho to ye jaanch apne aap band ho jaati hai.
+   */
+  function next(series, date) {
+    var no = Db.nextNumber(series), seq = Db.lastSeq();
+    if (!seq || String(seq.check) !== 'true') return no;
+    var fy = fyStart_(date || today_()), used = {}, g = 0, top = 0, gone = Docs.hidden('sale');
+    Db.all('Sales').forEach(function (s) { if (gone[s.id] || fyStart_(s.date) !== fy) return; used[String(s.bill_no)] = 1; var k = numberOf(seq, s.bill_no); if (k > top) top = k; });
+    while (used[no] && g++ < 2000) no = Db.nextNumber(series);
+    if (numberOf(seq, no) >= top) Db.upsertBy('Sequences', 'series', { series: series, check: '' });
+    return no;
+  }
+  return { list: list, save: save, format: format, next: next, numberOf: numberOf };
+})();
+
+
+// ===== Docs.gs =====
+/**
+ * Docs — bane hue kaagaz (bikri bill, kharid, kharcha, receipt / payment, journal) ko EDIT, CANCEL aur DELETE karna.
+ * Teen suvidha, teeno alag: doc_edit, doc_cancel, doc_delete.
+ *   - Har client ke liye shuru mein LOCK rehti hain. Console se Super Admin lock hatata hai tabhi chalti hain.
+ *   - Uske baad bhi sirf wahi user kar sakta hai jise Super Admin ne ye ijaazat di ho (dukaan ka maalik khud kisi ko nahi de sakta).
+ * EDIT   : purana kaagaz poori tarah wapas hota hai (stock, khaata, baaki), phir naye data se WAHI NUMBER lekar dobara banta hai.
+ *          Naya na ban paye to purana jaisa tha waisa hi wapas ban jaata hai.
+ * DELETE : sirf series ka sabse aakhri number delete hota hai, aur wo number agle kaagaz ko mil jaata hai (number mein gap nahi banta).
+ * CANCEL : kaagaz "Cancelled" likhkar dikhta rehta hai, number wapas nahi milta.
+ * Jo kaagaz edit / delete hua uska purana roop "hidden" ho jaata hai: list mein nahi dikhta, par Sheet aur audit mein rehta hai.
+ */
+var Docs = (function () {
+  var MOD = { edit: 'doc_edit', cancel: 'doc_cancel', remove: 'doc_delete' };
+  function key_(type, id) { return type + ':' + id; }
+  /** Sabse naya yaad rakha hua data (DocMeta mein sirf jodte hain, padhte tabhi hain jab edit / delete ho). */
+  function meta_(type, id) { var k = key_(type, id), rows = Db.all('DocMeta'); for (var i = rows.length - 1; i >= 0; i--) if (rows[i].key === k) return rows[i]; return null; }
+  function allow(ctx, what) {
+    if (ctx.user.role !== 'super_admin') Profile.requireOn(MOD[what]);
+    Auth.require(ctx.user, MOD[what]);
+  }
+  function allowed_(ctx, what) { try { allow(ctx, what); return true; } catch (e) { return false; } }
+  /** Bante waqt jo data aaya tha wo yaad rakho, taaki baad mein wahi form bhara hua khul sake. Sirf ek row judti hai, kuch padha nahi jaata (bill banana dheema na ho). */
+  function remember(type, id, no, series, data) {
+    if (!Profile.on('doc_edit')) return;      // jis dukaan ko edit diya hi nahi, wahan har bill par ek faltu write kyun
+    try {
+      var json = JSON.stringify(data || {}); if (json.length > 45000) json = '';
+      Db.appendRows('DocMeta', [{ key: key_(type, id), doc_type: type, doc_id: id, no: no, series: series, payload_json: json, updated_at: nowIso_() }]);
+    } catch (e) { console.error('Docs.remember ' + e); }
+  }
+  function hide_(type, id, no) { if (!hidden(type)[id]) Db.appendRows('DocHidden', [{ key: key_(type, id), doc_type: type, doc_id: id, no: no, at: nowIso_() }]); }
+  /** { id: true } of documents of this type that were edited away or deleted. Chhota tab, cache mein rehta hai. */
+  function hidden(type) { var m = {}; Db.all('DocHidden').forEach(function (r) { if (r.doc_type === type) m[r.doc_id] = true; }); return m; }
+  function jrows_(types, id) { return Db.all('JournalEntries').filter(function (j) { return j.ref_id === id && types.indexOf(String(j.ref_type).replace(/Rev$/, '')) >= 0; }); }
+  /** Purani entry aur uski ulti entry khaate se hata do, taaki cancel wali tareekh par kuch na bache. Na ho paye to bhi khaata sahi rehta hai (dono entry ek doosre ko kaat deti hain). */
+  function purgeJournal_(types, id) { try { var rows = jrows_(types, id); if (rows.length) { Db.invalidate('JournalEntries'); rows = jrows_(types, id); Db.deleteRows('JournalEntries', rows.map(function (j) { return j._row; })); Db.invalidate('JournalEntries'); } } catch (e) { console.error('Docs.purge ' + e); } }
+  function stored_(type, id) { var m = meta_(type, id); if (!m || !m.payload_json) return null; try { return JSON.parse(m.payload_json); } catch (e) { return null; } }
+
+  var T = {
+    sale: {
+      name: 'Bill', jtypes: ['Sale', 'SaleRcpt'],
+      get: function (id) { var s = Db.byId('Sales', id); return s && (s.doc_type || 'Sale') === 'Sale' ? s : null; },
+      no: function (s) { return s.bill_no; }, series: function (s) { return s.series || 'INV'; }, live: function (s) { return s.status === 'Active'; },
+      cancel: function (ctx, s, why) { Sales.cancel(ctx, { id: s.id, reason: why }); },
+      create: function (ctx, d) { return Sales.create(ctx, d).sale.id; },
+      payload: function (s) { return stored_('sale', s.id); },
+      guard: function (s) {
+        if (Db.all('Sales').some(function (x) { return x.ref_id === s.id && x.status === 'Active' && x.id !== s.id; })) throw apiError_('Is bill par wapsi (credit note) ban chuki hai. Pehle use cancel karein');
+        if (Db.all('BillAllocations').some(function (a) { return a.bill_id === s.id && a.ref_type !== 'Void' && a.ref_type !== 'New Ref' && num_(a.amount) > 0; })) throw apiError_('Is bill ke aage paisa jama ho chuka hai. Pehle wo receipt cancel karein');
+        if (Db.all('StockUnits').some(function (u) { return u.notes && String(u.notes).indexOf('exchange:' + s.id) === 0 && u.status !== 'In Stock'; })) throw apiError_('Is bill mein liya hua purana phone aage bik chuka hai, isliye ye bill badla nahi ja sakta');
+      }
+    },
+    purchase: {
+      name: 'Kharid', jtypes: ['Purchase', 'PurPay'],
+      get: function (id) { var s = Db.byId('Purchases', id); return s && (s.doc_type || 'Purchase') === 'Purchase' ? s : null; },
+      no: function (s) { return s.pur_no; }, series: function () { return 'PUR'; }, live: function (s) { return s.status === 'Active'; },
+      cancel: function (ctx, s, why) { Purchase.cancel(ctx, { id: s.id, reason: why }); },
+      create: function (ctx, d) { return Purchase.create(ctx, d).purchase.id; },
+      payload: function (s) { return stored_('purchase', s.id); },
+      guard: function (s) {
+        if (Db.all('Purchases').some(function (x) { return x.ref_id === s.id && x.status === 'Active' && x.id !== s.id; })) throw apiError_('Is kharid par wapsi (debit note) ban chuki hai. Pehle use cancel karein');
+        if (Db.all('BillAllocations').some(function (a) { return a.bill_id === s.id && a.ref_type !== 'Void' && a.ref_type !== 'New Ref' && num_(a.amount) > 0; })) throw apiError_('Is kharid ke aage paisa diya ja chuka hai. Pehle wo payment cancel karein');
+      }
+    },
+    expense: {
+      name: 'Kharcha', jtypes: ['Expense'],
+      get: function (id) { return Db.byId('Expenses', id); },
+      no: function (s) { var j = jrows_(['Expense'], s.id)[0]; var m = meta_('expense', s.id); return j ? j.ref_no : (m ? m.no : ''); }, series: function () { return 'EXP'; }, live: function (s) { return s.status === 'Active'; },
+      cancel: function (ctx, s, why) { Accounts.cancelExpense(ctx, { id: s.id, reason: why }); },
+      create: function (ctx, d) { return Accounts.addExpense(ctx, d).id; },
+      payload: function (s) { return stored_('expense', s.id) || { date: String(s.date).slice(0, 10), ledger_id: s.ledger_id, amount: num_(s.amount), paid_from_ledger_id: s.paid_from_ledger_id, notes: s.notes, bill_url: s.bill_url }; },
+      guard: function () { }
+    },
+    payment: {
+      name: 'Receipt / payment', jtypes: ['Receipt', 'PartyPayment'],
+      get: function (id) { var p = Db.byId('Payments', id); return p && (p.ref_type === 'Receipt' || p.ref_type === 'PartyPayment') ? p : null; },
+      no: function (s) { return s.ref_id; }, series: function (s) { return s.ref_type === 'PartyPayment' ? 'PAY' : 'RCPT'; }, live: function (s) { return s.status !== 'Void'; },
+      cancel: function (ctx, s, why) { Outstanding.cancelSettlement(ctx, { id: s.id, reason: why }); },
+      create: function (ctx, d) { return Outstanding.settle(ctx, d).payment.id; },
+      payload: function (s) { return stored_('payment', s.id) || { side: s.ref_type === 'PartyPayment' ? 'Payable' : 'Receivable', party_id: s.party_id, amount: num_(s.amount), mode_id: s.mode_id, date: String(s.date).slice(0, 10), ref_no: s.ref_no, notes: String(s.notes || '').split(' | cancelled')[0] }; },
+      guard: function () { }
+    },
+    journal: {
+      name: 'Journal', idIsNo: true, jtypes: ['Journal', 'Contra'],
+      get: function (id) { var rows = jrows_(['Journal', 'Contra'], id).filter(function (j) { return !/Rev$/.test(j.ref_type); }); return rows.length ? { id: id, rows: rows, kind: rows[0].ref_type, date: String(rows[0].date).slice(0, 10) } : null; },
+      no: function (s) { return s.id; }, series: function () { return 'JV'; }, live: function (s) { return s.rows.some(function (j) { return String(j.reversed) !== 'true'; }); },
+      cancel: function (ctx, s, why) { if (Locks.isSaleLocked(s.date) && ctx.user.role !== 'super_admin') throw apiError_('Yeh month band hai', 423); Journal.reverse(ctx, s.kind, s.id, today_(), 'Cancelled' + (why ? ': ' + why : '')); Audit.log(ctx.user, 'DELETE', 'JournalEntries', s.id, { reason: why || '' }, ctx.device); },
+      create: function (ctx, d) { return (d.from_ledger_id ? Accounts.contra(ctx, d) : Accounts.journal(ctx, d)).ref_no; },
+      payload: function (s) {
+        if (s.kind === 'Contra') { var dr = s.rows.filter(function (j) { return num_(j.dr) > 0; })[0], cr = s.rows.filter(function (j) { return num_(j.cr) > 0; })[0]; return { from_ledger_id: cr ? cr.ledger_id : '', to_ledger_id: dr ? dr.ledger_id : '', amount: dr ? num_(dr.dr) : 0, date: s.date, notes: String(s.rows[0].narration || '').split(' – ')[1] || '' }; }
+        return { date: s.date, narration: s.rows[0].narration || '', lines: s.rows.map(function (j) { return { ledger_id: j.ledger_id, ledger_name: j.ledger_name, dr: num_(j.dr), cr: num_(j.cr) }; }) };
+      },
+      guard: function () { }
+    }
+  };
+  function load_(type, id) {
+    var t = T[type]; if (!t) throw apiError_('Ye kaagaz nahi badla ja sakta');
+    var doc = t.get(id); if (!doc || hidden(type)[id]) throw apiError_(t.name + ' nahi mila', 404);
+    return { t: t, doc: doc, no: t.no(doc), series: t.series(doc) };
+  }
+  function isLast_(series, no) { var seq = Db.findOne('Sequences', 'series', series); return !!seq && Number(seq.next_no) > 1 && Series.format(seq, Number(seq.next_no) - 1) === String(no); }
+
+  /** { type, id } → kya kya ho sakta hai, aur edit ke liye purana data. */
+  function get(ctx, p) {
+    if (!allowed_(ctx, 'edit') && !allowed_(ctx, 'cancel') && !allowed_(ctx, 'remove')) throw apiError_('Aapke paas is kaam ki permission nahi hai', 403);
+    var x = load_(p.type, p.id), live = x.t.live(x.doc), pay = live ? x.t.payload(x.doc) : null;
+    return { type: p.type, id: p.id, no: x.no, live: live, payload: pay, last: isLast_(x.series, x.no),
+      can: { edit: live && !!pay && allowed_(ctx, 'edit'), cancel: live && allowed_(ctx, 'cancel'), remove: allowed_(ctx, 'remove') && isLast_(x.series, x.no) },
+      no_payload: live && !pay };
+  }
+  function cancel(ctx, p) {
+    allow(ctx, 'cancel');
+    var x = load_(p.type, p.id); if (!x.t.live(x.doc)) throw apiError_(x.t.name + ' pehle se cancel hai');
+    x.t.cancel(ctx, x.doc, p.reason || '');
+    return { ok: true, no: x.no };
+  }
+  /** Sirf series ka aakhri number. Number wapas series mein chala jaata hai. */
+  function remove(ctx, p) {
+    allow(ctx, 'remove');
+    var x = load_(p.type, p.id);
+    if (!isLast_(x.series, x.no)) throw apiError_('Sirf series ka sabse aakhri number delete ho sakta hai. ' + x.no + ' ke baad aur number ban chuke hain, ise cancel kar sakte hain');
+    x.t.guard(x.doc);
+    if (x.t.live(x.doc)) x.t.cancel(ctx, x.doc, 'Delete' + (p.reason ? ': ' + p.reason : ''));
+    purgeJournal_(x.t.jtypes, p.id);
+    if (!x.t.idIsNo) hide_(p.type, p.id, x.no, x.series);      // jinka id hi number hai (journal) unka number dobara chalega, isliye chhupana nahi
+    var seq = Db.findOne('Sequences', 'series', x.series);
+    Db.upsertBy('Sequences', 'series', { series: x.series, next_no: Number(seq.next_no) - 1 });
+    Audit.log(ctx.user, 'DELETE', 'DocMeta', p.id, { type: p.type, no: x.no, deleted: true, reason: p.reason || '' }, ctx.device);
+    return { ok: true, no: x.no };
+  }
+  /** { type, id, data, reason } → wahi number, naya data. */
+  function edit(ctx, p) {
+    allow(ctx, 'edit');
+    var x = load_(p.type, p.id);
+    if (!x.t.live(x.doc)) throw apiError_('Cancel ho chuka ' + x.t.name + ' edit nahi ho sakta');
+    var old = x.t.payload(x.doc);
+    if (!old) throw apiError_('Ye ' + x.t.name + ' tab bana tha jab edit is dukaan ke liye chalu nahi tha, isliye seedha edit nahi hoga. Ise cancel karke naya bana lein');
+    x.t.guard(x.doc);
+    x.t.cancel(ctx, x.doc, 'Edit' + (p.reason ? ': ' + p.reason : ''));
+    purgeJournal_(x.t.jtypes, p.id);
+    if (!x.t.idIsNo) hide_(p.type, p.id, x.no, x.series);
+    var newId, data = p.data || {};
+    try { Db.forceNumber(x.series, x.no); newId = x.t.create(ctx, data); }
+    catch (e) {
+      try { Db.forceNumber(x.series, x.no); var backId = x.t.create(ctx, old); remember(p.type, backId, x.no, x.series, old); }
+      catch (e2) { Db.forceNumber(); throw apiError_('Naya ' + x.t.name + ' nahi ban paya (' + (e && e.message ? e.message : e) + ') aur purana wapas nahi aa paya (' + (e2 && e2.message ? e2.message : e2) + '). ' + x.no + ' abhi cancel haalat mein hai, ise dobara banayein'); }
+      Db.forceNumber();
+      throw apiError_((e && e.message ? e.message : String(e)) + ' · Kuch nahi badla, ' + x.no + ' pehle jaisa hi hai');
+    }
+    Db.forceNumber();
+    var made = x.t.get(newId), no = made ? x.t.no(made) : x.no, series = made ? x.t.series(made) : x.series;      // series badal gayi ho (jaise Retail se GST) to naya number
+    remember(p.type, newId, no, series, data);
+    Audit.log(ctx.user, 'ALTER', 'DocMeta', newId, { type: p.type, no: no, was: x.no, edited_from: p.id, reason: p.reason || '' }, ctx.device);
+    return { ok: true, id: newId, no: no, old_no: x.no };
+  }
+  return { allow: allow, remember: remember, hidden: hidden, get: get, cancel: cancel, remove: remove, edit: edit };
+})();
+
+
 // ===== Notes.gs =====
 /**
  * Notes — Credit Note (customer) / Debit Note (supplier) for ANY reason, so the shop never has to call the accountant:
@@ -4007,7 +4556,7 @@ var Notes = (function () {
     var rate = gstOn ? num_(p.gst_rate !== undefined && p.gst_rate !== '' ? p.gst_rate : (sale ? dominantRate_(sale.id) : Db.setting('gst_rate_default', '18'))) : 0;
     var shopState = Db.setting('shop_state_code', '07'), custState = sale ? sale.cust_state : (party ? party.state_code : shopState), inter = custState && custState !== shopState;
     var taxable = round2_(amount * 100 / (100 + rate)), tax = round2_(amount - taxable);
-    var date = p.date || today_(), cnId = Db.newId('S'), cnNo = Db.nextNumber('CN');
+    var date = p.date || today_(), cnId = Db.newId('S'), cnNo = Series.next('CN', date);
     var desc = (LABEL[kind] || kind) + (sale ? ' against ' + sale.bill_no : '') + (p.reason ? ' – ' + p.reason : '');
     var hsn = sale ? (Db.where('SaleLines', function (l) { return l.sale_id === sale.id && l.hsn; })[0] || {}).hsn || '' : '';
     var line = { id: Db.newId('SL'), sale_id: cnId, line_type: kind, variant_id: '', unit_id: '', description: desc, hsn: gstOn ? hsn : '', qty: 1, rate_incl: amount, taxable: taxable, gst_rate: rate, cgst: inter ? 0 : round2_(tax / 2), sgst: inter ? 0 : round2_(tax - round2_(tax / 2)), igst: inter ? tax : 0, amount: amount, landing_cost: 0, bill_item_name: LABEL[kind] || kind, imei: '' };
@@ -4251,7 +4800,9 @@ var SCHEMA = {
   Settings: ['key', 'value', 'updated_at'],
   Users: ['id', 'username', 'name', 'pass_hash', 'salt', 'role', 'permissions', 'email', 'active', 'created_at', 'last_login'],
   Sessions: ['token', 'user_id', 'created_at', 'expires_at', 'device'],
-  Sequences: ['series', 'prefix', 'next_no', 'fy', 'bill_type'],
+  DocMeta: ['key', 'doc_type', 'doc_id', 'no', 'series', 'payload_json', 'updated_at'],
+  Sequences: ['series', 'prefix', 'next_no', 'fy', 'bill_type', 'pad', 'suffix', 'check'],
+  DocHidden: ['key', 'doc_type', 'doc_id', 'no', 'at'],
   Brands: ['id', 'name', 'default_hsn', 'default_gst_rate', 'active'],
   Items: ['id', 'brand_id', 'brand_name', 'model_name', 'category', 'item_type', 'hsn', 'gst_rate', 'tally_name', 'active', 'created_at', 'created_by'],
   Variants: ['id', 'item_id', 'ram', 'storage', 'colour', 'variant_name', 'mrp', 'sale_price', 'min_price', 'active', 'dealer_price'],
@@ -4276,7 +4827,8 @@ var SCHEMA = {
   JournalEntries: ['id', 'date', 'ref_type', 'ref_id', 'ref_no', 'ledger_id', 'ledger_name', 'dr', 'cr', 'narration', 'party_id', 'created_at', 'created_by', 'reversed'],
   BillAllocations: ['id', 'date', 'party_id', 'side', 'payment_id', 'ref_type', 'bill_type', 'bill_id', 'bill_no', 'amount', 'created_at', 'created_by'],
   RepairJobs: ['id', 'job_no', 'date', 'party_id', 'cust_name', 'cust_mobile', 'brand', 'model', 'imei', 'problem', 'condition_json', 'accessories', 'lock_info', 'estimate', 'advance', 'status', 'technician', 'promised_date', 'delivered_on', 'warranty_days', 'sale_id', 'notes', 'extra_json', 'created_at', 'created_by', 'updated_at', 'updated_by', 'version'],
-  Clients: ['id', 'code', 'name', 'api_url', 'sheet_url', 'owner', 'plan', 'valid_till', 'active', 'notes', 'created_at', 'sheet_id'],
+  Clients: ['id', 'code', 'name', 'api_url', 'sheet_url', 'owner', 'plan', 'valid_till', 'active', 'notes', 'created_at', 'sheet_id', 'last_seen', 'usage_json'],
+  ClientBilling: ['id', 'client_code', 'date', 'kind', 'amount', 'mode', 'notes', 'valid_till', 'void', 'created_at', 'created_by'],
   Index: ['ref_type', 'ref_id', 'bill_no', 'date', 'party', 'total', 'file_id', 'row'],
   // ---- v4 modules ----
   Profile: ['module', 'enabled', 'locked', 'updated_at'],
@@ -4461,6 +5013,8 @@ function nightlyJob() {
   var log = Tenant.each(function (t) {
     try { Review.sendDigestIfNeeded(); } catch (e) { console.error(t.code + ' review: ' + e); }
     try { if (!t.master) { Notify.evening(); Notify.prune(); } } catch (e) { console.error(t.code + ' notify: ' + e); }
+    try { if (!t.master) License.remind(); } catch (e) { console.error(t.code + ' licence: ' + e); }
+    try { if (!t.master) Biz.usageNight(); } catch (e) { console.error(t.code + ' usage: ' + e); }
     try { Archive.run(); } catch (e) { console.error(t.code + ' archive: ' + e); }
     try { Backup.run(); } catch (e) { console.error(t.code + ' backup: ' + e); }
     Db.clearCache();

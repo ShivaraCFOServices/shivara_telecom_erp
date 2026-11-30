@@ -1,6 +1,6 @@
 /* Service worker: app-shell cache + instant update. Bump CACHE on each release (build script does it). */
-var CACHE = 'sf-erp-v4.0.0';
-var SHELL = ['./', './index.html', './css/app.css', './js/config.js', './js/theme.js', './js/i18n.js', './js/ui.js', './js/api.js', './js/bill.js', './js/screens.js', './js/screens2.js', './js/screens3.js', './js/screens4.js', './js/screens5.js', './js/screens6.js', './js/screens7.js', './js/screens8.js', './js/app.js', './manifest.json', './icons/product.png', './icons/product-maskable.png'];
+var CACHE = 'sf-erp-v4.4.0';
+var SHELL = ['./', './index.html', './css/app.css', './js/config.js', './js/theme.js', './js/i18n.js', './js/ui.js', './js/api.js', './js/bill.js', './js/screens.js', './js/screens2.js', './js/screens3.js', './js/screens4.js', './js/screens5.js', './js/screens6.js', './js/screens7.js', './js/screens8.js', './js/extras.js', './js/app.js', './manifest.json', './icons/product.png', './icons/product-maskable.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== 'sf-auth'; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('message', function (e) { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });

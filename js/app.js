@@ -48,6 +48,8 @@ window.App = (function () {
     'incentive': function (p) { return Screens.incentive(p); },
     'dealers': function () { return Screens.dealers(); },
     'partners': function (p) { return Screens.partners(p); },
+    'words': function () { return Screens.words(); },
+    'series': function () { return Screens.series(); },
     'suvidha': function () { return Screens.suvidha(); },
     'inbox': function () { return Screens.inbox(); }
   };
@@ -64,10 +66,12 @@ window.App = (function () {
     var r = parse();
     if (!API.state.user && r.route !== 'login') { location.hash = '#/login'; return; }
     if (API.state.user && r.route === 'login') { location.hash = '#/home'; return; }
+    var consoleOnly = API.state.user && API.brand.master && !API.state.demo;
+    if (consoleOnly && ['console', 'password', 'users', 'audit', 'review', 'login'].indexOf(r.route) < 0) { location.hash = '#/console'; return; }
     var fn = ROUTES[r.route] || ROUTES.home;
     UI.closeAllSheets();
     var draw = function () {
-      try { var el = fn(r.params, r.rest); root.innerHTML = ''; root.appendChild(el); window.scrollTo(0, 0); }
+      try { var el = fn(r.params, r.rest); root.innerHTML = ''; root.appendChild(el); window.scrollTo(0, 0); if (window.Keys) Keys.panel(); }
       catch (e) { console.error(e); root.innerHTML = ''; root.appendChild(UI.h('div', { class: 'content' }, UI.h('div', { class: 'note red' }, e.message))); }
     };
     if (API.state.user && !API.state.masters && r.route !== 'login') { API.masters().then(draw, draw); } else draw();
