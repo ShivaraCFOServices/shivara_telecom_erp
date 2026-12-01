@@ -118,7 +118,8 @@ window.Screens = window.Screens || {};
         r.groups.forEach(function (g) {
           list.appendChild(h('div', { class: 'item click', onClick: function () { pickGroup(g); } }, [h('div', { class: 'avatar', style: { background: 'var(--blue-t)', color: 'var(--blue)' } }, UI.initials(g.brand)), h('div', { class: 'grow' }, [h('div', { class: 't' }, g.full_name), h('div', { class: 's' }, g.qty + ' in stock · ' + money(g.sale_price, true) + (g.item_type === 'Quantity' ? ' · qty item' : ''))]), icon('chev')]));
         });
-        list.appendChild(h('button', { class: 'item click', style: { background: 'var(--gold-t)', width: '100%', textAlign: 'left' }, onClick: function () { newItemSheet(text, function (variant) { afterCreateVariant(variant); }); } }, [h('div', { class: 'avatar', style: { background: 'var(--gold)', color: '#111', fontSize: '20px' } }, '+'), h('div', { class: 'grow' }, [h('div', { class: 't' }, t('new_item_create') + ': "' + text + '"'), h('div', { class: 's', style: { color: '#7a5a00' } }, t('create_hint'))])]));
+        if (!Quick.canItem()) list.appendChild(h('div', { class: 'note small' }, L('Ye maal stock mein nahi mila. Naya item maal chadhate waqt banta hai, jise kharid ka haq hai wo chadha dega.', 'Not found in stock. A new item is created while adding stock, by a login that has the purchase right.')));
+        else list.appendChild(h('button', { class: 'item click', style: { background: 'var(--gold-t)', width: '100%', textAlign: 'left' }, onClick: function () { newItemSheet(text, function (variant) { afterCreateVariant(variant); }); } }, [h('div', { class: 'avatar', style: { background: 'var(--gold)', color: '#111', fontSize: '20px' } }, '+'), h('div', { class: 'grow' }, [h('div', { class: 't' }, t('new_item_create') + ': "' + text + '"'), h('div', { class: 's', style: { color: '#7a5a00' } }, t('create_hint'))])]));
         if (!r.groups.length) list.insertBefore(h('div', { class: 'empty' }, t('no_match')), list.firstChild);
         results.appendChild(list);
       }).catch(function (e) { results.innerHTML = ''; UI.toast(e.message, 'err'); });
@@ -196,7 +197,7 @@ window.Screens = window.Screens || {};
       if (cat === 'Phone') { var colours = colourInp.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean); if (!colours.length) colours = ['']; Object.keys(picked).filter(function (k) { return picked[k]; }).forEach(function (c) { var p = c.split('/'); colours.forEach(function (col) { variants.push({ ram: p[0], storage: p[1] || '', colour: col, sale_price: UI.num(priceInp.value), min_price: UI.num(minInp.value) }); }); }); }
       if (!variants.length) variants.push({ sale_price: UI.num(priceInp.value), min_price: UI.num(minInp.value) });
       btn.disabled = true;
-      API.call('masters.saveItem', { brand_name: brand, model_name: mdl, category: cat, item_type: cat === 'Phone' ? 'Serialized' : 'Quantity', variants: variants }).then(function (r) {
+      API.call('quick.item', { brand_name: brand, model_name: mdl, category: cat, item_type: cat === 'Phone' ? 'Serialized' : 'Quantity', variants: variants }).then(function (r) {
         API.invalidateMasters(); API.masters(true);
         sh.close();
         var v = r.variants[0]; v.full_name = (r.brand.name + ' ' + r.item.model_name + ' ' + (v.variant_name || '')).trim(); v.item_type = r.item.item_type; v.category = r.item.category;
@@ -253,7 +254,7 @@ window.Screens = window.Screens || {};
     var btn = h('button', { class: 'btn gold', onClick: function () {
       if (!name.value.trim()) return UI.toast(t('name'), 'err');
       btn.disabled = true;
-      API.call('masters.saveParty', Object.assign({ id: init.id, type: type, name: name.value.trim(), mobile: mobile.value, gstin: gstin.value, address: addr.value }, dealerBox ? { party_kind: isDealer.checked || UI.num(climit.value) > 0 ? 'Dealer' : '', credit_limit: UI.num(climit.value), credit_days: UI.num(cdays.value) } : {})).then(function (p) { API.invalidateMasters(); API.masters(true).then(function () { sh.close(); done(p); }); }).catch(function (e) { UI.toast(e.message, 'err'); btn.disabled = false; });
+      API.call(init.id ? 'masters.saveParty' : 'quick.party', Object.assign({ id: init.id, type: type, name: name.value.trim(), mobile: mobile.value, gstin: gstin.value, address: addr.value }, dealerBox ? { party_kind: isDealer.checked || UI.num(climit.value) > 0 ? 'Dealer' : '', credit_limit: UI.num(climit.value), credit_days: UI.num(cdays.value) } : {})).then(function (p) { API.invalidateMasters(); API.masters(true).then(function () { sh.close(); done(p); }); }).catch(function (e) { UI.toast(e.message, 'err'); btn.disabled = false; });
     } }, t('save'));
     var sh = UI.sheet(init.id ? init.name : t('new_party'), h('div', null, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('name')), name]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, t('mobile')), mobile]), h('button', { class: 'goldc b small mb', onClick: function () { more.classList.toggle('hide'); } }, t('more') + ' ▾'), more, btn]));
     setTimeout(function () { (init.name ? mobile : name).focus(); }, 60);
@@ -296,8 +297,16 @@ window.Screens = window.Screens || {};
     function addMode(m) { var bal = Math.max(0, Math.round((net - paidSum()) * 100) / 100); d.payments.push({ mode_id: m.id, mode_name: m.name, amount: bal, ref_no: '' }); renderRows(); refresh(); }
     var grid = h('div', { class: 'paygrid' }, modes.map(function (m) { return h('button', { onClick: function () { addMode(m); } }, m.name); }).concat(API.on('exchange') ? [h('button', { class: 'ex', onClick: function () { exchangeSheet(d, function () { d.step = 2; saveDraft(d); App.render(); }); } }, d.exchange ? 'Exchange ✔' : 'Exchange')] : []));
     var whats = h('input', { type: 'checkbox', checked: true });
-    var tmpl = h('select', { style: { height: '38px', width: 'auto', fontSize: '13px' } }, [['GST', 'GST Invoice'], ['Retail', 'Retail (simple)'], ['Repair', 'Repair bill']].map(function (o) { return h('option', { value: o[0], selected: (d.template || API.state.settings.default_template || 'GST') === o[0] }, o[1]); }));
-    tmpl.addEventListener('change', function () { d.template = tmpl.value; saveDraft(d); });
+    /* Bill ka prakar: tax invoice, retail bill (upar INVOICE; GST byora chhape ya nahi, ye har bill par chuna ja sakta hai), repair. */
+    if (!d.template) d.template = API.state.settings.default_template || 'GST';
+    var tmpl = h('div');
+    function drawTmpl() {
+      var kind = d.template === 'RetailPlain' ? 'Retail' : d.template; tmpl.innerHTML = '';
+      tmpl.appendChild(h('div', { class: 'chips' }, [['GST', L('Tax invoice', 'Tax invoice')], ['Retail', L('Retail bill', 'Retail bill')], ['Repair', L('Repair bill', 'Repair bill')]].map(function (o) { return h('button', { class: 'chip' + (kind === o[0] ? ' on' : ''), onClick: function () { d.template = o[0]; saveDraft(d); drawTmpl(); } }, o[1]); })));
+      if (kind === 'Retail') tmpl.appendChild(h('div', { class: 'chips', style: { marginTop: '6px' } }, [['Retail', L('GST ke saath', 'With GST')], ['RetailPlain', L('Bina GST', 'Without GST')]].map(function (o) { return h('button', { class: 'chip' + (d.template === o[0] ? ' on' : ''), onClick: function () { d.template = o[0]; saveDraft(d); drawTmpl(); } }, o[1]); })));
+      if (d.template === 'RetailPlain') tmpl.appendChild(h('div', { class: 'xs mute', style: { marginTop: '6px' } }, L('Is bill par GST nahi lagega: na chhapega, na hisaab mein judega, na GST report mein aayega.', 'No GST on this bill: not printed, not posted to the books, not in the GST report.')));
+    }
+    drawTmpl();
     var saveBtn = h('button', { class: 'btn gold', onClick: function () {
       var bal = net - paidSum();
       if (bal < -0.5) return UI.toast(L('Payment bill se zyada hai', 'Payment exceeds bill'), 'err');
@@ -310,9 +319,10 @@ window.Screens = window.Screens || {};
     renderRows(); refresh();
     wrap.appendChild(h('div', { class: 'content' }, [
       h('div', { class: 'card', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [h('div', null, [h('div', { class: 'xs mute' }, t('to_collect')), h('div', { style: { fontSize: '22px', fontWeight: 800 } }, money(net, true)), ex ? h('div', { class: 'xs mute' }, money(total, true) + ' − Exchange ' + money(ex, true)) : null]), h('div', { class: 'right' }, [h('div', { class: 'xs mute' }, t('balance')), balEl])]),
-      h('div', { class: 'sec' }, [h('span', null, t('how_paid'))]), grid, h('div', { class: 'mt' }), rows, noteEl
+      h('div', { class: 'sec' }, [h('span', null, t('how_paid'))]), grid, h('div', { class: 'mt' }), rows, noteEl,
+      h('div', { class: 'sec' }, [h('span', null, L('Bill ka prakar', 'Bill type'))]), tmpl
     ]));
-    wrap.appendChild(h('div', { class: 'footbar col' }, [h('div', { class: 'row small', style: { color: '#444' } }, [h('label', { class: 'row', style: { flex: 1 } }, [whats, h('span', null, t('whatsapp'))]), h('div', { style: { flex: '0 0 auto' } }, tmpl)]), saveBtn]));
+    wrap.appendChild(h('div', { class: 'footbar col' }, [h('div', { class: 'row small', style: { color: '#444' } }, [h('label', { class: 'row', style: { flex: 1 } }, [whats, h('span', null, t('whatsapp'))])]), saveBtn]));
     return wrap;
   }
 

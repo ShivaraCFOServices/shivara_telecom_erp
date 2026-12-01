@@ -27,18 +27,18 @@ window.Bill = (function () {
   }
   function render(data) {
     var s = data.settings || {}, sale = data.sale, lines = data.lines || [], pays = (data.payments || []).filter(function (p) { return p.status !== 'Void'; });
-    var simple = sale.template === 'Retail';
-    var inter = (sale.cust_state || s.shop_state_code) !== s.shop_state_code;
+    var simple = sale.template === 'RetailPlain';
+    var home = String(s.shop_state_code || '07'), inter = String(sale.cust_state || home) !== home;   // dukaan ka rajya na bhara ho to wahi maano jo hisaab maanta hai (07)
     var D = design(s), logo = (window.API && API.brand && API.brand.logo) || 'icons/product.png';
     var css = CSS.replace(/__DARK__/g, D.dark).replace(/__PRIMARYD__/g, D.primaryD).replace(/__PRIMARYT__/g, D.primaryT).replace(/__PRIMARY__/g, D.primary);
-    var title = sale.doc_type === 'CreditNote' ? 'CREDIT NOTE' : sale.template === 'Repair' ? (s.pdf_title_repair || 'REPAIR BILL') : (simple ? (s.pdf_title_retail || 'INVOICE') : (s.pdf_title_gst || 'TAX INVOICE'));
+    var title = sale.doc_type === 'CreditNote' ? 'CREDIT NOTE' : sale.template === 'Repair' ? (s.pdf_title_repair || 'REPAIR BILL') : ((simple || sale.template === 'Retail') ? (s.pdf_title_retail || 'INVOICE') : (s.pdf_title_gst || 'TAX INVOICE'));
     var hsn = {};
     lines.forEach(function (l) { var hh = hsn[l.hsn || '-'] = hsn[l.hsn || '-'] || { hsn: l.hsn || '-', taxable: 0, cgst: 0, sgst: 0, igst: 0 }; hh.taxable += +l.taxable || 0; hh.cgst += +l.cgst || 0; hh.sgst += +l.sgst || 0; hh.igst += +l.igst || 0; });
     var html = '<style>' + css + '</style><div class="bl">' +
       '<table class="w hdr"><tr><td style="width:70px">' + (D.showLogo ? '<img src="' + logo + '" width="60" height="60" style="border-radius:30px;border:3px solid ' + D.primary + ';background:#fff;object-fit:cover">' : '') + '</td>' +
       '<td><div style="font-size:20pt;font-weight:800;font-style:italic">' + esc(s.shop_name) + '</div><div class="gold" style="font-size:8pt;letter-spacing:2px;text-transform:uppercase">' + esc(s.shop_tagline) + '</div><div style="font-size:8.5pt;color:#d6d6d6;margin-top:4px">' + esc(s.shop_address) + '</div>' + (s.shop_gstin && !simple ? '<div style="margin-top:4px"><span style="background:' + D.primary + ';color:' + D.onPrimary + ';font-weight:700;font-size:8pt;padding:2px 6px">GSTIN: ' + esc(s.shop_gstin) + '</span></div>' : '') + '</td>' +
       '<td class="r" style="font-size:8.5pt;line-height:1.5"><div style="color:#bdbdbd">' + esc(s.shop_phone1) + '</div><div style="color:#bdbdbd">' + esc(s.shop_phone2) + '</div><div class="gold" style="font-weight:700">' + esc(s.shop_instagram) + '</div></td></tr></table><div class="bar"></div>' +
-      '<table class="w" style="margin-top:12px"><tr><td><div class="ttl">' + title + '</div><div class="sub">' + (simple ? 'RETAIL BILL · CUSTOMER COPY' : 'ORIGINAL FOR RECIPIENT') + '</div></td><td class="r"><table style="float:right"><tr>' +
+      '<table class="w" style="margin-top:12px"><tr><td><div class="ttl">' + title + '</div><div class="sub">' + ((simple || sale.template === 'Retail') ? 'RETAIL BILL · CUSTOMER COPY' : 'ORIGINAL FOR RECIPIENT') + '</div></td><td class="r"><table style="float:right"><tr>' +
       '<td style="background:' + D.dark + ';color:#fff;padding:6px 12px;border-radius:5px"><div class="gold" style="font-size:7pt;letter-spacing:1px">BILL NO.</div><div style="font-weight:800;font-size:11pt">' + esc(sale.bill_no) + '</div></td><td style="width:6px"></td>' +
       '<td style="background:#f7f6f2;border:1px solid #e4e1d8;padding:6px 12px;border-radius:5px"><div class="k" style="font-size:7pt;letter-spacing:1px">DATE</div><div style="font-weight:800;font-size:11pt">' + UI.fdate(sale.date) + '</div></td>' +
       (!simple ? '<td style="width:6px"></td><td style="background:#f7f6f2;border:1px solid #e4e1d8;padding:6px 12px;border-radius:5px"><div class="k" style="font-size:7pt;letter-spacing:1px">PLACE OF SUPPLY</div><div style="font-weight:800;font-size:11pt">State ' + esc(sale.cust_state || s.shop_state_code) + '</div></td>' : '') + '</tr></table></td></tr></table>' +

@@ -945,11 +945,17 @@ var ROUTES = {
 
   // masters
   'masters.all': { fn: function (ctx) { return Masters.all(); } },
-  'masters.saveBrand': { perm: 'items', fn: function (ctx, d) { return Masters.saveBrand(ctx, d); } },
-  'masters.saveItem': { perm: 'items', fn: function (ctx, d) { return Masters.saveItem(ctx, d); } },
+  'masters.saveBrand': { perm: 'items', fn: function (ctx, d) { return Masters.saveBrand(ctx, d, !d.id); } },
+  'masters.saveItem': { perm: 'items', fn: function (ctx, d) { return Masters.saveItem(ctx, d, !d.id); } },
   'masters.saveVariant': { perm: 'items', fn: function (ctx, d) { return Masters.saveVariant(ctx, d); } },
-  'masters.saveParty': { perm: 'parties', fn: function (ctx, d) { return Masters.saveParty(ctx, d); } },
+  'masters.saveParty': { perm: 'parties', fn: function (ctx, d) { return Masters.saveParty(ctx, d, !d.id); } },
   'masters.savePaymentMode': { perm: 'settings', fn: function (ctx, d) { return Masters.savePaymentMode(ctx, d); } },
+  /* Voucher ke andar se "+ Naya": sirf naya banta hai, purana badalta nahi. Party koi bhi login bana sakta hai jise koi voucher banane ka haq hai;
+     item / brand wahi jise maal chadhane (purchase) ya item ka haq hai, taaki bikri ke counter se bina kharid ka maal na ban jaaye. */
+  'quick.party': { fn: function (ctx, d) { d = d || {}; delete d.id; delete d.opening_balance; if (!['sale', 'purchase', 'expense', 'accounts', 'parties', 'schemes'].some(function (k) { return Auth.can(ctx.user, k); })) throw apiError_('Party banane ka haq nahi hai'); return Masters.saveParty(ctx, d, true); } },
+  'quick.item': { fn: function (ctx, d) { d = d || {}; delete d.id; if (!(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items'))) throw apiError_('Naya item maal chadhane ke haq wala login bana sakta hai'); return Masters.saveItem(ctx, d, true); } },
+  'quick.brand': { fn: function (ctx, d) { d = d || {}; delete d.id; if (!(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items') || Auth.can(ctx.user, 'schemes'))) throw apiError_('Brand banane ka haq nahi hai'); return Masters.saveBrand(ctx, d, true); } },
+  'quick.ledger': { fn: function (ctx, d) { return Ledger.quick(ctx, d || {}); } },
   'masters.deactivate': { perm: 'delete', fn: function (ctx, d) { return Masters.deactivate(ctx, d); } },
 
   // stock
@@ -1235,10 +1241,13 @@ var Masters = (function () {
   function active_(r) { return String(r.active) !== 'false'; }
   function strip_(r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; }); return o; }
 
-  function saveBrand(ctx, p) {
+  /* strict = true: screen se "naya banao" aaya hai. Pehle se ho to error, dobara nahi banta. (Bill / kharid ke andar se apne aap dhoondhne wale raaste strict nahi hain.) */
+  function key_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, ''); }
+  function saveBrand(ctx, p, strict) {
     var name = String(p.name || '').trim();
     if (!name) throw apiError_('Brand ka naam zaroori hai');
-    var existing = Db.all('Brands').filter(function (b) { return b.name.toLowerCase() === name.toLowerCase(); })[0];
+    var existing = Db.all('Brands').filter(function (b) { return key_(b.name) === key_(name) && String(b.id) !== String(p.id || ''); })[0];
+    if (existing && (strict || p.id)) throw apiError_('Brand "' + existing.name + '" pehle se hai');
     if (existing && !p.id) return strip_(existing);
     var rec = { name: name, default_hsn: p.default_hsn || Db.setting('default_hsn_phone', '85171300'), default_gst_rate: num_(p.default_gst_rate) || num_(Db.setting('gst_rate_default', '18')), active: true };
     if (p.id) { var before = Db.byId('Brands', p.id); var after = Db.update('Brands', p.id, rec); Audit.log(ctx.user, 'ALTER', 'Brands', p.id, Audit.diff(before, after), ctx.device); return strip_(after); }
@@ -1253,7 +1262,7 @@ var Masters = (function () {
    * saveItem: creates a model + its variants in one go.
    * p = { brand_id | brand_name, model_name, category, item_type, hsn?, gst_rate?, variants:[{ram,storage,colour,sale_price,min_price,mrp}] }
    */
-  function saveItem(ctx, p) {
+  function saveItem(ctx, p, strict) {
     var brand = p.brand_id ? Db.byId('Brands', p.brand_id) : null;
     if (!brand && p.brand_name) brand = saveBrand(ctx, { name: p.brand_name });
     if (!brand) throw apiError_('Brand chunein ya naya likhein');
@@ -1269,7 +1278,12 @@ var Masters = (function () {
       item = Db.update('Items', p.id, { brand_id: brand.id, brand_name: brand.name, model_name: model, category: category, item_type: itemType, hsn: hsn, gst_rate: gst, tally_name: p.tally_name || (brand.name + ' ' + model) });
       Audit.log(ctx.user, 'ALTER', 'Items', p.id, Audit.diff(before, item), ctx.device);
     } else {
-      var dup = Db.all('Items').filter(function (i) { return i.brand_id === brand.id && i.model_name.toLowerCase() === model.toLowerCase() && active_(i); })[0];
+      var dup = Db.all('Items').filter(function (i) { return i.brand_id === brand.id && key_(i.model_name) === key_(model) && active_(i); })[0];
+      if (dup && strict) {      // model pehle se hai: tabhi chalega jab koi naya variant (RAM / storage / rang) jud raha ho
+        var have = Db.all('Variants').filter(function (x) { return x.item_id === dup.id && active_(x); }).map(function (x) { return x.variant_name; });
+        var want = (p.variants && p.variants.length ? p.variants : [{}]).map(function (v) { return variantName_(v); });
+        if (want.every(function (n) { return have.indexOf(n) >= 0; })) throw apiError_('"' + brand.name + ' ' + dup.model_name + (want[0] ? ' ' + want[0] : '') + '" pehle se hai');
+      }
       if (dup) item = dup;
       else {
         item = { id: Db.newId('IT'), brand_id: brand.id, brand_name: brand.name, model_name: model, category: category, item_type: itemType, hsn: hsn, gst_rate: gst, tally_name: p.tally_name || (brand.name + ' ' + model), active: true, created_at: nowIso_(), created_by: ctx.user.id };
@@ -1312,7 +1326,7 @@ var Masters = (function () {
     return strip_(after);
   }
 
-  function saveParty(ctx, p) {
+  function saveParty(ctx, p, strict) {
     var name = String(p.name || '').trim();
     if (!name) throw apiError_('Party ka naam zaroori hai');
     var gstin = String(p.gstin || '').trim().toUpperCase();
@@ -1323,7 +1337,12 @@ var Masters = (function () {
     if ('credit_limit' in p) rec.credit_limit = num_(p.credit_limit) || '';
     if ('credit_days' in p) rec.credit_days = num_(p.credit_days) || '';
     if (p.id) { var before = Db.byId('Parties', p.id); var after = Db.update('Parties', p.id, rec); Audit.log(ctx.user, 'ALTER', 'Parties', p.id, Audit.diff(before, after), ctx.device); return strip_(after); }
-    var dup = Db.all('Parties').filter(function (x) { return active_(x) && ((rec.mobile && x.mobile === rec.mobile) || (gstin && x.gstin === gstin)); })[0];
+    var dup = Db.all('Parties').filter(function (x) { return active_(x) && ((rec.mobile && String(x.mobile) === rec.mobile) || (gstin && x.gstin === gstin)); })[0];
+    if (strict) {
+      if (dup) throw apiError_((gstin && dup.gstin === gstin ? 'Is GSTIN par' : 'Is mobile par') + ' "' + dup.name + '" pehle se hai. Wahi chunein.');
+      var twin = Db.all('Parties').filter(function (x) { return active_(x) && key_(x.name) === key_(name) && (!rec.mobile || !String(x.mobile || '')); })[0];      // wahi naam: tabhi alag maana jaata hai jab dono ke mobile alag hon
+      if (twin) throw apiError_('"' + twin.name + '" pehle se hai. Wahi chunein, ya alag hai to mobile number ke saath banayein.');
+    }
     if (dup) return strip_(dup);
     var similar = Db.all('Parties').filter(function (x) { return active_(x) && x.name.toLowerCase().replace(/[^a-z0-9]/g, '') === name.toLowerCase().replace(/[^a-z0-9]/g, ''); })[0];
     rec.id = Db.newId('P'); rec.created_at = nowIso_(); rec.created_by = ctx.user.id;
@@ -1574,7 +1593,7 @@ var Reports = (function () {
   /** GSTR-1 style summary for a month (credit notes netted; shown separately too). */
   function gstSummary(ctx, p) {
     var month = p.period || today_().slice(0, 7);
-    var docs = Db.all('Sales').filter(function (s) { return String(s.date).slice(0, 7) === month && s.status === 'Active'; });
+    var docs = Db.all('Sales').filter(function (s) { return String(s.date).slice(0, 7) === month && s.status === 'Active' && s.template !== 'RetailPlain'; });      // bina GST wale retail bill GST report mein nahi aate
     var sign = {}; docs.forEach(function (s) { sign[s.id] = s.doc_type === 'CreditNote' ? -1 : 1; });
     var lines = Db.all('SaleLines').filter(function (l) { return sign[l.sale_id]; });
     var hsn = {}, rate = {}, b2b = [], b2c = { count: 0, taxable: 0, tax: 0, total: 0 }, cn = { count: 0, taxable: 0, tax: 0, total: 0 };
@@ -1655,8 +1674,18 @@ var Ledger = (function () {
     var bal = Journal.balances(p && p.as_on);
     return Db.all('Ledgers').filter(function (l) { return String(l.active) !== 'false' && (!p || !p.kind || l.kind === p.kind); }).map(function (l) { var o = Masters.strip(l); o.balance = bal[l.id] || 0; return o; });
   }
-  function save(ctx, p) {
-    Auth.require(ctx.user, 'accounts');
+  function save(ctx, p) { Auth.require(ctx.user, 'accounts'); return save_(ctx, p); }
+  /** Voucher ke andar se naya khaata: sirf banata hai (badalta nahi), opening balance nahi leta, wahi naam ho to wahi lauta deta hai.
+   *  Kharche ka head wo bhi bana sakta hai jise kharcha likhne ka haq hai; bank / loan / partner / income ke liye accounts ka haq chahiye. */
+  function quick(ctx, p) {
+    var kind = ['Bank', 'Expense', 'Income', 'Loan', 'Capital'].indexOf(p.kind) >= 0 ? p.kind : 'Expense', name = String(p.name || '').trim();
+    if (!(Auth.can(ctx.user, 'accounts') || (kind === 'Expense' && Auth.can(ctx.user, 'expense')))) throw apiError_('Naya khaata banane ka haq nahi hai');
+    if (!name) throw apiError_('Naam zaroori hai');
+    var key = name.toLowerCase().replace(/\s+/g, ' '), had = byName(name) || Db.all('Ledgers').filter(function (l) { return String(l.name || '').trim().toLowerCase().replace(/\s+/g, ' ') === key; })[0];
+    if (had) throw apiError_('Khaata "' + had.name + '" pehle se hai');
+    return save_(ctx, { name: name, kind: kind });
+  }
+  function save_(ctx, p) {
     var kind = p.kind || 'Expense';
     if (p.id) {
       var before = Db.byId('Ledgers', p.id);
@@ -1672,7 +1701,8 @@ var Ledger = (function () {
       return Masters.strip(after);
     }
     if (!p.name) throw apiError_('Naam zaroori hai');
-    if (byName(p.name)) throw apiError_('Yeh naam pehle se hai');
+    var nk_ = String(p.name).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (byName(p.name) || Db.all('Ledgers').some(function (l) { return String(l.name || '').trim().toLowerCase().replace(/\s+/g, ' ') === nk_; })) throw apiError_('Yeh naam pehle se hai');
     var rec = ensure(p.name, kind, { tally_name: p.tally_name || p.name, tally_parent: p.tally_parent || GROUPS[kind], user_id: p.user_id || '', is_personal: !!p.is_personal, opening_balance: num_(p.opening_balance), opening_date: p.opening_date || today_() });
     if (num_(p.opening_balance)) {
       var creditSide = ['Loan', 'Capital', 'Creditor'].indexOf(kind) >= 0, ob = num_(p.opening_balance), obd = Ledger.ensure('Opening Balance Difference', 'Other');
@@ -1682,7 +1712,7 @@ var Ledger = (function () {
     if (['Expense', 'Income', 'Bank', 'Loan'].indexOf(kind) >= 0 && !p.tally_parent) Review.add('Naya ' + (kind === 'Expense' ? 'expense head' : kind.toLowerCase() + ' ledger'), 'Ledgers', rec.id, '"' + rec.name + '" bana — Tally group "' + rec.tally_parent + '" maana', 'Tally mapping check karein');
     return Masters.strip(rec);
   }
-  return { GROUPS: GROUPS, seedDefaults_: seedDefaults_, byKind: byKind, byName: byName, get: get, ensure: ensure, forParty: forParty, forMode: forMode, cashLike: cashLike, list: list, save: save };
+  return { GROUPS: GROUPS, seedDefaults_: seedDefaults_, byKind: byKind, byName: byName, get: get, ensure: ensure, forParty: forParty, forMode: forMode, cashLike: cashLike, list: list, save: save, quick: quick };
 })();
 
 var Journal = (function () {
@@ -2033,7 +2063,9 @@ var Sales = (function () {
 
   function create(ctx, p) {
     var date = p.date || today_();
-    if (Locks.isSaleLocked(date)) throw apiError_('Is mahine ka GSTR-1 file ho chuka hai — is date par naya bill nahi ban sakta', 423);
+    var tplNow = p.template || Db.setting('default_template', 'GST');
+    var noGst = tplNow === 'RetailPlain';      // bina GST wala retail bill: hisaab mein bhi GST nahi judta, GST report / lock se bahar
+    if (!noGst && Locks.isSaleLocked(date)) throw apiError_('Is mahine ka GSTR-1 file ho chuka hai — is date par naya bill nahi ban sakta', 423);
     var masters = { variants: Db.index('Variants', 'id'), items: Db.index('Items', 'id'), modes: Db.index('PaymentModes', 'id') };
     var shopState = Db.setting('shop_state_code', '07');
     var customer = resolveCustomer_(ctx, p.customer || {});
@@ -2069,12 +2101,14 @@ var Sales = (function () {
       if (isOld) Used.checkSale(unit);
       // GST rate: from the purchase BILL identity on the unit; old phones (bought without GST) use the item's own rate
       var gstRate = (!isOld && unit && unit.bill_gst_rate !== '' && num_(unit.bill_gst_rate) > 0) ? num_(unit.bill_gst_rate) : (num_(it.gst_rate) || num_(Db.setting('gst_rate_default', '18')));
+      if (noGst) gstRate = 0;
       var hsn = unit && unit.bill_hsn ? unit.bill_hsn : it.hsn;
       var billItem = (!isOld && unit && unit.bill_item_name) ? unit.bill_item_name : (it.tally_name || fullName_(v, it));
       var landing = unit ? num_(unit.landing_cost) : avgCost_(v.id);
       var amount = round2_(qty * rate);
       var tax, taxable;
-      if (isOld && marginScheme) {
+      if (noGst) { taxable = amount; tax = 0; }
+      else if (isOld && marginScheme) {
         var margin = Math.max(0, amount - landing);
         tax = round2_(margin * gstRate / (100 + gstRate));
         taxable = round2_(amount - tax);
@@ -2097,7 +2131,7 @@ var Sales = (function () {
     (p.extra_lines || []).forEach(function (x) {
       var amount = round2_(x.amount);
       if (!amount) return;
-      var r = num_(x.gst_rate);
+      var r = noGst ? 0 : num_(x.gst_rate);
       var taxable = round2_(amount * 100 / (100 + r)), tax = round2_(amount - taxable);
       lines.push({ id: Db.newId('SL'), sale_id: saleId, line_type: 'Extra', variant_id: '', unit_id: '', description: x.description || 'Other charges', hsn: x.hsn || (x.sac || ''), qty: 1, rate_incl: amount, taxable: taxable, gst_rate: r, cgst: inter ? 0 : round2_(tax / 2), sgst: inter ? 0 : round2_(tax - round2_(tax / 2)), igst: inter ? tax : 0, amount: amount, landing_cost: 0, bill_item_name: x.description || 'Other charges', imei: '' });
     });
@@ -2142,13 +2176,12 @@ var Sales = (function () {
     } else if (pending < -0.5) throw apiError_('Payment total (₹' + (paid + creditGiven) + ') bill se zyada hai (₹' + netPayable + ')');
 
     B2b.checkCredit(ctx, customer.party_id, creditGiven, p.override_credit);
-    var tplNow = p.template || Db.setting('default_template', 'GST');
-    var series = p.series || (tplNow === 'Repair' ? 'REP' : (tplNow === 'Retail' && Db.setting('series_retail_separate', 'false') === 'true' && Db.findOne('Sequences', 'series', 'RET') ? 'RET' : 'INV'));
+    var series = p.series || (tplNow === 'Repair' ? 'REP' : ((tplNow === 'Retail' || tplNow === 'RetailPlain') && Db.setting('series_retail_separate', 'false') === 'true' && Db.findOne('Sequences', 'series', 'RET') ? 'RET' : 'INV'));
     var billNo = Series.next(series, date);
     var sale = {
       id: saleId, bill_no: billNo, series: series, date: date, party_id: customer.party_id, cust_name: customer.name, cust_mobile: customer.mobile, cust_gstin: customer.gstin, cust_state: custState,
       salesperson: p.salesperson || ctx.user.name, taxable: sum('taxable'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), round_off: roundOff, total: total,
-      exchange_value: exchangeValue, net_payable: netPayable, paid: round2_(paid), pending: creditGiven, template: p.template || Db.setting('default_template', 'GST'),
+      exchange_value: exchangeValue, net_payable: netPayable, paid: round2_(paid), pending: creditGiven, template: tplNow,
       status: 'Active', locked: false, pdf_url: '', notes: p.notes || '', extra_json: p.extra ? JSON.stringify(p.extra) : '', created_at: nowIso_(), created_by: ctx.user.id, updated_at: nowIso_(), updated_by: ctx.user.id, version: 1, doc_type: 'Sale', ref_id: '', sale_type: p.sale_type === 'B2B' || p.sale_type === 'Retail' ? p.sale_type : Db.setting('default_sale_type', 'Retail')
     };
 
@@ -4294,7 +4327,7 @@ var Biz = (function () {
  * Series — bill / voucher ke number ki series dukaan apne hisaab se rakhe: aage ka hissa (prefix), peeche ka hissa (suffix),
  * kitne ank (pad), aur kis number se shuru. {FY} likhne par saal apne aap aata hai (jaise 26-27).
  * GST ka niyam: bill number 16 akshar se lamba nahi, aur sirf A-Z, 0-9, / aur - . Yahi niyam har series par lagta hai.
- * "Retail bill ki alag series": chalu ho to bina GST wala (Retail) bill RET series se banta hai, tax invoice INV se.
+ * "Retail bill ki alag series": chalu ho to retail bill (upar INVOICE) RET series se banta hai, tax invoice INV se.
  */
 var Series = (function () {
   var LABELS = {
@@ -4667,14 +4700,14 @@ var Pdf = (function () {
   function generateSale(sale, lines, payments, exchange) {
     var s = Db.settingsMap();
     var tpl = tpl_('Invoice');
-    var inter = (sale.cust_state || s.shop_state_code) !== s.shop_state_code;
+    var home = String(s.shop_state_code || '07'), inter = String(sale.cust_state || home) !== home;   // dukaan ka rajya na bhara ho to wahi maano jo hisaab maanta hai (07)
     var tax = round2_(num_(sale.cgst) + num_(sale.sgst) + num_(sale.igst));
-    var simple = sale.template === 'Retail';
+    var simple = sale.template === 'RetailPlain';   // Retail = INVOICE, poora GST format; RetailPlain = INVOICE, bina GST byora
     var hsnRows = {};
     lines.forEach(function (l) { var h = hsnRows[l.hsn || '-'] = hsnRows[l.hsn || '-'] || { hsn: l.hsn || '-', taxable: 0, cgst: 0, sgst: 0, igst: 0 }; h.taxable += num_(l.taxable); h.cgst += num_(l.cgst); h.sgst += num_(l.sgst); h.igst += num_(l.igst); });
     tpl.d = {
       s: s, sale: sale, lines: lines, payments: payments.filter(function (p) { return p.status !== 'Void'; }), exchange: exchange, inter: inter, tax: tax, simple: simple,
-      title: sale.doc_type === 'CreditNote' ? 'CREDIT NOTE' : sale.template === 'Repair' ? (s.pdf_title_repair || 'REPAIR BILL') : (simple ? (s.pdf_title_retail || 'INVOICE') : (s.pdf_title_gst || 'TAX INVOICE')), subtitle: sale.doc_type === 'CreditNote' ? ('AGAINST ' + ((Db.byId('Sales', sale.ref_id) || {}).bill_no || '')) : simple ? 'RETAIL BILL · CUSTOMER COPY' : 'ORIGINAL FOR RECIPIENT',
+      title: sale.doc_type === 'CreditNote' ? 'CREDIT NOTE' : sale.template === 'Repair' ? (s.pdf_title_repair || 'REPAIR BILL') : ((simple || sale.template === 'Retail') ? (s.pdf_title_retail || 'INVOICE') : (s.pdf_title_gst || 'TAX INVOICE')), subtitle: sale.doc_type === 'CreditNote' ? ('AGAINST ' + ((Db.byId('Sales', sale.ref_id) || {}).bill_no || '')) : (simple || sale.template === 'Retail') ? 'RETAIL BILL · CUSTOMER COPY' : 'ORIGINAL FOR RECIPIENT',
       words: amountInWords_(num_(sale.total)), hsn: Object.keys(hsnRows).map(function (k) { var h = hsnRows[k]; return { hsn: h.hsn, taxable: round2_(h.taxable), cgst: round2_(h.cgst), sgst: round2_(h.sgst), igst: round2_(h.igst) }; }),
       logo: Db.setting('pdf_show_logo', 'true') === 'true' ? logoDataUri_() : '', design: design_(s), dateFmt: fmtDate_(sale.date), custom: customPrint_(sale), hasOld: lines.some(function (l) { return l.line_type === 'OldPhone'; }), marginScheme: Db.setting('margin_scheme_old_phones', 'true') === 'true',
       fmt: fmt_, esc: esc_

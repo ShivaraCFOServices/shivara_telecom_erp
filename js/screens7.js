@@ -34,7 +34,7 @@
       .catch(function (e) { btn.disabled = false; btn.textContent = label; UI.toast(e.message, 'err', 6000); });
   }
   function parties(kind) { var m = API.state.masters || { parties: [] }; return m.parties.filter(function (p) { return !kind || p.type === kind || p.type === 'Both'; }); }
-  function partySel(kind, v, blank) { return sel([['', blank || L('Chunein', 'Choose', 'चुनें')]].concat(parties(kind).map(function (p) { return [p.id, p.name]; })), v); }
+  function partySel(kind, v, blank) { return Quick.attach(sel([['', blank || L('Chunein', 'Choose', 'चुनें')]].concat(parties(kind).map(function (p) { return [p.id, p.name]; })), v), kind === 'Customer' ? L('Naya dealer / grahak', 'New dealer / customer') : L('Naya supplier', 'New supplier'), Quick.party(kind || 'Supplier')); }
   function modeSel(kinds, v) { var m = (API.state.masters || {}).paymentModes || []; return sel(m.filter(function (x) { return !kinds || kinds.indexOf(x.kind) >= 0; }).map(function (x) { return [x.id, x.name]; }), v); }
   function monthStart() { return UI.today().slice(0, 8) + '01'; }
   function fyStart() { var t = UI.today(), y = Number(t.slice(0, 4)); return (Number(t.slice(5, 7)) >= 4 ? y : y - 1) + '-04-01'; }
@@ -152,7 +152,7 @@
     var party, partyNew = inp('', { placeholder: L('ya naya naam likhein', 'or type a new name') });
     function partyField() { var give = dir.val === 'give'; party = partySel(give ? 'Customer' : 'Supplier', s.party_id, give ? L('Sab dealer', 'All dealers') : undefined); return F(give ? L('Kis dealer ko', 'Which dealer') : L('Kaun deta hai (brand / distributor)', 'Who gives it (brand / distributor)'), h('div', null, [party, give ? null : h('div', { style: { marginTop: '6px' } }, partyNew)])); }
     var partyBox = h('div', null, partyField());
-    var brand = sel([['', L('Sab brand', 'All brands')]].concat(m.brands.map(function (b) { return [b.id, b.name]; })), s.brand_id);
+    var brand = Quick.attach(sel([['', L('Sab brand', 'All brands')]].concat(m.brands.map(function (b) { return [b.id, b.name]; })), s.brand_id), Quick.label.brand(), Quick.brand());
     var type = sel(TYPES(), s.type || 'sellout');
     var from = dateInp(s.from_date || monthStart()), to = dateInp(s.to_date === undefined ? '' : s.to_date);
     var modelBox = h('div');
@@ -254,7 +254,7 @@
   // ---------- price drop ----------
   S.pricedrop = function () {
     var m = API.state.masters || { brands: [], items: [], variants: [] };
-    var party = partySel('Supplier'), brand = sel([['', L('Brand chunein', 'Choose brand')]].concat(m.brands.map(function (b) { return [b.id, b.name]; }))), date = dateInp(), q = inp('', { placeholder: L('model khojein', 'search model') });
+    var party = partySel('Supplier'), brand = Quick.attach(sel([['', L('Brand chunein', 'Choose brand')]].concat(m.brands.map(function (b) { return [b.id, b.name]; }))), Quick.label.brand(), Quick.brand()), date = dateInp(), q = inp('', { placeholder: L('model khojein', 'search model') });
     var upd = h('input', { type: 'checkbox', checked: true, style: { flex: '0 0 20px' } });
     var drops = {}, list = h('div', { class: 'card pad0 list' });
     function draw() {

@@ -7,7 +7,7 @@
   function ledgerPicker(kinds, onPick, title) {
     API.call('ledgers.list').then(function (ls) {
       var rows = ls.filter(function (l) { return kinds.indexOf(l.kind) >= 0; });
-      var sh = UI.sheet(title || L('Kahan se', 'From'), h('div', { class: 'card pad0 list' }, rows.map(function (l) { return h('div', { class: 'item click', onClick: function () { sh.close(); onPick(l); } }, [h('div', { class: 'avatar', style: { background: l.kind === 'Cash' ? 'var(--green-t)' : l.kind === 'Capital' ? 'var(--gold-t)' : 'var(--blue-t)', color: l.kind === 'Cash' ? 'var(--green)' : l.kind === 'Capital' ? 'var(--gold-d)' : 'var(--blue)' } }, icon(l.kind === 'Cash' ? 'wallet' : l.kind === 'Capital' ? 'users' : 'bank', 18)), h('div', { class: 'grow' }, [h('div', { class: 't' }, l.name + (l.is_personal === true || l.is_personal === 'true' ? ' · personal' : '')), h('div', { class: 's' }, l.kind)]), h('div', { class: 'amt' }, money(l.kind === 'Capital' || l.kind === 'Loan' ? -l.balance : l.balance, true))]); })));
+      var sh = UI.sheet(title || L('Kahan se', 'From'), h('div', null, [h('div', { class: 'card pad0 list' }, rows.map(function (l) { return h('div', { class: 'item click', onClick: function () { sh.close(); onPick(l); } }, [h('div', { class: 'avatar', style: { background: l.kind === 'Cash' ? 'var(--green-t)' : l.kind === 'Capital' ? 'var(--gold-t)' : 'var(--blue-t)', color: l.kind === 'Cash' ? 'var(--green)' : l.kind === 'Capital' ? 'var(--gold-d)' : 'var(--blue)' } }, icon(l.kind === 'Cash' ? 'wallet' : l.kind === 'Capital' ? 'users' : 'bank', 18)), h('div', { class: 'grow' }, [h('div', { class: 't' }, l.name + (l.is_personal === true || l.is_personal === 'true' ? ' · personal' : '')), h('div', { class: 's' }, l.kind)]), h('div', { class: 'amt' }, money(l.kind === 'Capital' || l.kind === 'Loan' ? -l.balance : l.balance, true))]); })), Quick.canLedger(kinds) ? h('button', { class: 'btn ghost mt', onClick: function () { Quick.ledger(kinds, ls)(function (nl) { sh.close(); onPick(nl); }); } }, '+ ' + Quick.label.ledger()) : null]));
     });
   }
   S.ledgerPicker = ledgerPicker;
@@ -83,7 +83,9 @@
   };
   function pick(ls, kinds, label, onChange) {
     var sel = h('select', null, [h('option', { value: '' }, label)].concat(ls.filter(function (l) { return kinds.indexOf(l.kind) >= 0; }).map(function (l) { return h('option', { value: l.id }, l.name + ' (' + money(['Capital', 'Loan'].indexOf(l.kind) >= 0 ? -l.balance : l.balance, true) + ')'); })));
-    if (onChange) sel.addEventListener('change', onChange); return sel;
+    if (onChange) sel.addEventListener('change', onChange);
+    if (Quick.canLedger(kinds)) Quick.attach(sel, Quick.label.ledger(), Quick.ledger(kinds, ls));
+    return sel;
   }
   function contraSheet(ls) {
     var from = pick(ls, ['Cash', 'Bank'], L('Kahan se', 'From')), to = pick(ls, ['Cash', 'Bank'], L('Kahan', 'To')), amt = h('input', { inputmode: 'numeric' }), notes = h('input', { placeholder: 'Note' });
