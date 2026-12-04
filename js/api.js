@@ -109,7 +109,7 @@ window.API = (function () {
   function b64uBytes(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var bin = atob(s), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
   function pushOn() {
     return Notification.requestPermission().then(function (p) {
-      if (p !== 'granted') throw new Error(L('Notification ki ijaazat nahi mili. Phone ki setting mein is site ke liye chalu karein', 'Notification permission was not given. Turn it on for this site in phone settings'));
+      if (p !== 'granted') throw new Error(L('Notification ki permission nahi mili. Phone ki setting mein is site ke liye chalu karein', 'Notification permission was not given. Turn it on for this site in phone settings'));
       return Promise.all([navigator.serviceWorker.ready, call('push.key')]);
     }).then(function (r) { return r[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(r[1].key) }); })
       .then(function (sub) { swNote(); return call('push.subscribe', { endpoint: sub.endpoint }); });
@@ -162,7 +162,7 @@ var Quick = (function () {
   function party(kind) { return function (done) { Screens.partyForm({ type: kind || 'Customer' }, function (p) { done(p); }); }; }
   function brand() {
     return function (done) {
-      UI.prompt(LL('Naya brand', 'New brand'), LL('Brand ka naam', 'Brand name')).then(function (name) {
+      UI.prompt(LL('Naya brand', 'New brand'), LL('Brand ka name', 'Brand name')).then(function (name) {
         name = String(name || '').trim(); if (!name) return;
         var m = API.state.masters || { brands: [] }, had = same(m.brands, name); if (had) return UI.toast('Brand "' + had.name + '" ' + LL('pehle se hai. List se chunein.', 'already exists. Pick it from the list.'), 'err', 5000);
         API.call('quick.brand', { name: name }).then(function (b) { if (m.brands && !same(m.brands, b.name)) m.brands.push(b); API.invalidateMasters(); UI.toast('✔ ' + b.name, 'ok'); done(b); }).catch(function (e) { UI.toast(e.message, 'err', 5000); });
@@ -171,22 +171,22 @@ var Quick = (function () {
   }
   /** kinds: is khaane mein kis kism ke khaate chalte hain; list: abhi ke khaate (naya isi mein jud jaata hai). */
   function ledger(kinds, list) {
-    var NAMES = { Bank: 'Bank A/c', Expense: LL('Kharcha head', 'Expense head'), Income: LL('Aamdani', 'Income'), Loan: 'Loan', Capital: LL('Partner capital', 'Partner capital') };
+    var NAMES = { Bank: 'Bank A/c', Expense: LL('Expense head', 'Expense head'), Income: LL('Aamdani', 'Income'), Loan: 'Loan', Capital: LL('Partner capital', 'Partner capital') };
     var ok = (kinds || ['Expense']).filter(function (k) { return NAMES[k]; }); if (!ok.length) ok = ['Bank', 'Expense', 'Income', 'Loan', 'Capital'];
     return function (done) {
-      var kind = ok[0], name = h('input', { placeholder: LL('Naam', 'Name') });
+      var kind = ok[0], name = h('input', { placeholder: LL('Name', 'Name') });
       var chips = h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, ok.map(function (k) { return h('button', { class: 'chip' + (k === kind ? ' on' : ''), onClick: function () { kind = k; Array.prototype.forEach.call(chips.children, function (x) { x.classList.remove('on'); }); this.classList.add('on'); } }, NAMES[k]); }));
       var btn = h('button', { class: 'btn gold mt', onClick: function () {
-        var n = name.value.trim(); if (!n) return UI.toast(LL('Naam likhein', 'Enter a name'), 'err');
+        var n = name.value.trim(); if (!n) return UI.toast(LL('Name likhein', 'Enter a name'), 'err');
         var had = same(list, n); if (had) return UI.toast('"' + had.name + '" ' + LL('pehle se hai. List se chunein.', 'already exists. Pick it from the list.'), 'err', 5000);
         btn.disabled = true;
         API.call('quick.ledger', { name: n, kind: kind }).then(function (l) { if (list && !list.filter(function (x) { return x.id === l.id; })[0]) list.push(Object.assign({ balance: 0 }, l)); if (API.clearFast) API.clearFast(); sh.close(); UI.toast('✔ ' + l.name, 'ok'); done(l); }).catch(function (e) { btn.disabled = false; UI.toast(e.message, 'err', 5000); });
       } }, LL('Bana do', 'Create'));
-      var sh = UI.sheet(LL('Naya khaata', 'New account'), h('div', null, [ok.length > 1 ? chips : null, h('div', { class: 'field mt' }, [h('label', { class: 'lbl' }, LL('Naam', 'Name')), name]), h('div', { class: 'xs mute' }, LL('Opening balance ya Tally ka naam baad mein Accounts se bhar sakte hain.', 'Opening balance or Tally name can be filled later from Accounts.')), btn]));
+      var sh = UI.sheet(LL('Naya ledger', 'New account'), h('div', null, [ok.length > 1 ? chips : null, h('div', { class: 'field mt' }, [h('label', { class: 'lbl' }, LL('Name', 'Name')), name]), h('div', { class: 'xs mute' }, LL('Opening balance ya Tally ka name baad mein Accounts se bhar sakte hain.', 'Opening balance or Tally name can be filled later from Accounts.')), btn]));
       setTimeout(function () { name.focus(); }, 60);
     };
   }
   function canLedger(kinds) { return API.can('accounts') || ((kinds || []).indexOf('Expense') >= 0 && API.can('expense')); }
   function canItem() { return API.can('purchase') || API.can('items'); }
-  return { attach: attach, party: party, brand: brand, ledger: ledger, same: same, canLedger: canLedger, canItem: canItem, label: { party: function () { return LL('Naya banao', 'Create new'); }, ledger: function () { return LL('Naya khaata', 'New account'); }, brand: function () { return LL('Naya brand', 'New brand'); } } };
+  return { attach: attach, party: party, brand: brand, ledger: ledger, same: same, canLedger: canLedger, canItem: canItem, label: { party: function () { return LL('Naya banao', 'Create new'); }, ledger: function () { return LL('Naya ledger', 'New account'); }, brand: function () { return LL('Naya brand', 'New brand'); } } };
 })();

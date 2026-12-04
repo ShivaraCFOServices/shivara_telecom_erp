@@ -14,7 +14,7 @@
       pdf_primary: Theme.hex(s.pdf_primary) || Theme.hex(s.theme_primary) || P.primary, pdf_dark: Theme.hex(s.pdf_dark) || Theme.hex(s.theme_dark) || P.dark,
       pdf_show_logo: s.pdf_show_logo !== 'false', pdf_title_gst: s.pdf_title_gst || '', pdf_title_retail: s.pdf_title_retail || '', pdf_title_repair: s.pdf_title_repair || '',
       pdf_terms: s.pdf_terms || '', pdf_footer: s.pdf_footer || '', pdf_thankyou: s.pdf_thankyou || '', pdf_signature: s.pdf_signature || '',
-      pdf_show_bank: s.pdf_show_bank === 'true', bank_name: s.bank_name || '', bank_account: s.bank_account || '', bank_ifsc: s.bank_ifsc || '', bank_branch: s.bank_branch || '', upi_id: s.upi_id || ''
+      pdf_show_qr: s.pdf_show_qr === 'true', bank_name: s.bank_name || '', bank_account: s.bank_account || '', bank_ifsc: s.bank_ifsc || '', bank_branch: s.bank_branch || '', upi_id: s.upi_id || ''
     };
     var logoData = API.brand.logo && /^data:/.test(API.brand.logo) ? API.brand.logo : '';
     var pendingLogo = null; // data URL to upload on save
@@ -82,7 +82,7 @@
       btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
       var p = {};
       ['shop_name', 'shop_tagline', 'theme_primary', 'theme_dark', 'theme_accent', 'theme_mode', 'pdf_primary', 'pdf_dark', 'pdf_title_gst', 'pdf_title_retail', 'pdf_title_repair', 'pdf_terms', 'pdf_footer', 'pdf_thankyou', 'pdf_signature', 'bank_name', 'bank_account', 'bank_ifsc', 'bank_branch', 'upi_id'].forEach(function (k) { p[k] = st[k]; });
-      p.pdf_show_logo = st.pdf_show_logo ? 'true' : 'false'; p.pdf_show_bank = st.pdf_show_bank ? 'true' : 'false';
+      p.pdf_show_logo = st.pdf_show_logo ? 'true' : 'false'; p.pdf_show_qr = st.pdf_show_qr ? 'true' : 'false';
       var chain = pendingLogo ? API.call('brand.uploadLogo', { data_url: pendingLogo }) : Promise.resolve();
       chain.then(function () { return API.call('settings.save', p); }).then(function () { return API.loadBrand(); }).then(function () {
         Object.assign(API.state.settings, p); pendingLogo = null; logoData = /^data:/.test(API.brand.logo) ? API.brand.logo : '';
@@ -96,8 +96,8 @@
     wrap.appendChild(h('div', { class: 'content' }, [
       canEdit ? null : h('div', { class: 'note mb small' }, L('Sirf Owner / Super Admin badal sakte hain.', 'Only the Owner / Super Admin can change this.')),
       h('div', { class: 'sec' }, [h('span', null, L('Preview', 'Preview'))]), preview,
-      h('div', { class: 'sec' }, [h('span', null, L('Naam & logo', 'Name & logo'))]),
-      h('div', { class: 'card' }, [field(L('Shop ka naam (app + bill)', 'Shop name (app + bill)'), 'shop_name'), field(L('Tagline', 'Tagline'), 'shop_tagline', { placeholder: 'We deal in all brands' }), fileInp, logoBtn, logoData ? logoRemove : null, h('div', { class: 'xs mute mt' }, L('Logo app, phone icon aur PDF bill par lagega.', 'Logo appears in the app, the phone icon and on PDF bills.'))]),
+      h('div', { class: 'sec' }, [h('span', null, L('Name & logo', 'Name & logo'))]),
+      h('div', { class: 'card' }, [field(L('Shop ka name (app + bill)', 'Shop name (app + bill)'), 'shop_name'), field(L('Tagline', 'Tagline'), 'shop_tagline', { placeholder: 'We deal in all brands' }), fileInp, logoBtn, logoData ? logoRemove : null, h('div', { class: 'xs mute mt' }, L('Logo app, phone icon aur PDF bill par lagega.', 'Logo appears in the app, the phone icon and on PDF bills.'))]),
       h('div', { class: 'sec' }, [h('span', null, L('App ke colours', 'App colours'))]),
       h('div', { class: 'card' }, [presetRow, h('div', { class: 'grid2 mt' }, [colour(L('Main colour (buttons)', 'Primary (buttons)'), 'theme_primary'), colour(L('Header / dark colour', 'Header / dark colour'), 'theme_dark')]), h('div', { class: 'grid2' }, [colour(L('Accent (links, tags)', 'Accent (links, tags)'), 'theme_accent'), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Mode', 'Mode')), modeChips])]), reset]),
       h('div', { class: 'sec' }, [h('span', null, L('Bill / PDF design', 'Bill / PDF design'))]),
@@ -106,7 +106,7 @@
         field(L('Terms & conditions (har line = 1 point)', 'Terms & conditions (one per line)'), 'pdf_terms', { textarea: true, rows: 4, placeholder: 'Goods once sold will not be taken back.\nWarranty as per manufacturer.' }),
         field(L('Thank-you line', 'Thank-you line'), 'pdf_thankyou', { placeholder: 'Thank you for shopping with us!' }), field(L('Signature label', 'Signature label'), 'pdf_signature', { placeholder: 'Authorised Signatory' }), field(L('Footer line (services)', 'Footer line (services)'), 'pdf_footer', { placeholder: 'New & Old Mobiles · Accessories · Repair · Finance' })]),
       h('div', { class: 'sec' }, [h('span', null, L('Bank / UPI (bill par)', 'Bank / UPI (on bill)'))]),
-      h('div', { class: 'card' }, [toggle(L('Bill par bank/UPI details dikhao', 'Show bank/UPI details on bill'), 'pdf_show_bank'), h('div', { class: 'grid2' }, [field('Bank', 'bank_name'), field('Branch', 'bank_branch')]), h('div', { class: 'grid2' }, [field('A/c No.', 'bank_account'), field('IFSC', 'bank_ifsc')]), field('UPI ID', 'upi_id', { placeholder: 'shop@upi' })]),
+      h('div', { class: 'card' }, [h('div', { class: 'xs mute mb' }, L('Jo details yahan bhari hain wo har bill par chhapti hain (print aur PDF dono). Khaali chhodo to nahi chhapengi.', 'Whatever is filled here prints on every bill (print and PDF). Leave blank to print nothing.')), h('div', { class: 'grid2' }, [field('Bank', 'bank_name'), field('Branch', 'bank_branch')]), h('div', { class: 'grid2' }, [field('A/c No.', 'bank_account'), field('IFSC', 'bank_ifsc')]), field('UPI ID', 'upi_id', { placeholder: 'shop@upi' }), toggle(L('Bill par UPI ka QR bhi chhapo (print aur PDF dono; baaki amount bhari hui)', 'Also print the UPI QR on bills (print and PDF; due amount pre-filled)'), 'pdf_show_qr')]),
       btn
     ]));
     return wrap;
@@ -123,7 +123,7 @@
     // ---- vasooli (kis client par kitna baaki), istemal, data nikaalna ----
     var BILL = { by_client: {}, total_due: 0 }, K = window.Screens.kit;
     function ago(d) { var n = Math.round((Date.parse(UI.today()) - Date.parse(String(d).slice(0, 10))) / 864e5); return n <= 0 ? L('aaj', 'today') : L(n + ' din pehle', n + ' days ago'); }
-    function useText(c) { var u = {}; try { u = JSON.parse(c.usage_json || '{}') || {}; } catch (e) { u = {}; } return (c.last_seen ? 'login ' + ago(c.last_seen) : L('abhi tak login nahi', 'never logged in')) + (u.entries_30d !== undefined ? ' · ' + L('30 din mein ' + u.entries_30d + ' bill', u.entries_30d + ' bills in 30 days') : '') + (u.last_entry ? ' · ' + L('aakhri bill ', 'last bill ') + ago(u.last_entry) : ''); }
+    function useText(c) { var u = {}; try { u = JSON.parse(c.usage_json || '{}') || {}; } catch (e) { u = {}; } return (c.last_seen ? 'login ' + ago(c.last_seen) : L('abhi tak login nahi', 'never logged in')) + (u.entries_30d !== undefined ? ' · ' + L('30 din mein ' + u.entries_30d + ' bill', u.entries_30d + ' bills in 30 days') : '') + (u.last_entry ? ' · ' + L('aakhri bill ', 'last bill ') + ago(u.last_entry) : '') + (u.smart && (u.smart.ai || u.smart.memory || u.smart.rule) ? ' · AI ' + u.smart.ai + L(' / yaad ', ' / memory ') + u.smart.memory + L(' / seedha ', ' / direct ') + u.smart.rule + (u.smart.ai_calls ? ' (' + u.smart.ai_calls + L(' AI call)', ' AI calls)') : '') : ''); }
     function billing(c) {
       var box = h('div', null, UI.spinner()), kind = K.sel([['payment', L('Paisa aaya', 'Payment received')], ['charge', L('Charge lagaya (bill)', 'Charge raised (bill)')]], 'payment'), amt = K.numInp('', '₹'), dt = K.dateInp(), mode = K.inp('', { placeholder: 'UPI / cash / bank' }), note = K.inp('', { placeholder: L('jaise: saal 2026-27 ka', 'e.g. for year 2026-27') }), vt = K.dateInp('');
       function draw(d) {
@@ -132,7 +132,7 @@
         box.appendChild(h('div', { class: 'card pad0 list' }, d.rows.length ? d.rows.map(function (r) { return K.row(r.kind === 'payment' ? L('Paisa aaya', 'Payment received') : L('Charge lagaya', 'Charge raised'), UI.fdate(r.date) + (r.mode ? ' · ' + r.mode : '') + (r.notes ? ' · ' + r.notes : '') + (r.valid_till ? ' · till ' + UI.fdate(r.valid_till) : ''), h('div', { class: 'amt' }, (r.kind === 'payment' ? '+' : '') + UI.money(r.amount, true)), { chev: true, onClick: function () { UI.confirm(L('Ye entry hata dein?', 'Remove this entry?')).then(function (ok) { if (ok) API.call('billing.remove', { id: r.id }).then(draw).catch(function (e) { UI.toast(e.message, 'err'); }); }); } }); }) : h('div', { class: 'empty' }, L('Abhi koi entry nahi', 'No entries yet'))));
       }
       var save = h('button', { class: 'btn gold', onClick: function () { K.run(save, API.call('billing.add', { code: c.code, kind: kind.value, amount: UI.num(amt.value), date: dt.value, mode: mode.value, notes: note.value, valid_till: vt.value }), L('Save ho gaya', 'Saved'), function (d) { save.disabled = false; save.textContent = t('save'); amt.value = ''; note.value = ''; vt.value = ''; draw(d); }); } }, t('save'));
-      UI.sheet(c.name + ' · ' + L('vasooli ka hisaab', 'billing'), h('div', null, [box, h('div', { class: 'sec' }, [h('span', null, L('Nayi entry', 'New entry'))]), h('div', { class: 'row' }, [K.F(L('Kya', 'What'), kind), K.F(L('Rakam', 'Amount'), amt)]), h('div', { class: 'row' }, [K.F(L('Tareekh', 'Date'), dt), K.F(L('Kaise', 'Mode'), mode)]), K.F('Note', note), K.F(L('Plan is tareekh tak badha do (khaali = mat chhedo)', 'Extend the plan to this date (blank = leave as is)'), vt), save]), { onClose: function () { App.render(); } });
+      UI.sheet(c.name + ' · ' + L('vasooli ka hisaab', 'billing'), h('div', null, [box, h('div', { class: 'sec' }, [h('span', null, L('Nayi entry', 'New entry'))]), h('div', { class: 'row' }, [K.F(L('Kya', 'What'), kind), K.F(L('Amount', 'Amount'), amt)]), h('div', { class: 'row' }, [K.F(L('Date', 'Date'), dt), K.F(L('Kaise', 'Mode'), mode)]), K.F('Note', note), K.F(L('Plan is date tak badha do (khaali = mat chhedo)', 'Extend the plan to this date (blank = leave as is)'), vt), save]), { onClose: function () { App.render(); } });
       API.call('billing.list', { code: c.code }).then(draw).catch(function (e) { UI.toast(e.message, 'err'); });
     }
     function exportData(c) {
@@ -165,18 +165,18 @@
             h('div', { class: 'item click', onClick: function () { setLang(nextLang()); App.render(); } }, [h('div', { class: 'grow' }, h('div', { class: 't' }, t('language'))), h('div', { class: 'right mute' }, langName())]),
             h('div', { class: 'item click', onClick: function () { API.logout().then(function () { location.hash = '#/login'; }); } }, [h('div', { class: 'grow' }, h('div', { class: 't' }, t('logout')))])])));
       }
-      body.appendChild(h('div', { class: 'note blue mt small' }, L('Ek hi backend sab clients ko chalata hai. Client ka link = app link + ?shop=code. Uska naam/logo/colours wo khud Settings ▸ Look & Bill design se set karega.', 'One backend serves every client. Client link = app link + ?shop=code. Name/logo/colours come from that shop\'s own Settings ▸ Look & Bill design.')));
+      body.appendChild(h('div', { class: 'note blue mt small' }, L('Ek hi backend sab clients ko chalata hai. Client ka link = app link + ?shop=code. Uska name/logo/colours wo khud Settings ▸ Look & Bill design se set karega.', 'One backend serves every client. Client link = app link + ?shop=code. Name/logo/colours come from that shop\'s own Settings ▸ Look & Bill design.')));
       body.appendChild(h('div', { class: 'sec' }, [h('span', null, L('Master DB tables (rows)', 'Master DB tables (rows)'))]));
       body.appendChild(h('div', { class: 'card pad0' }, h('table', { class: 'tbl' }, Object.keys(st.tables).filter(function (k) { return st.tables[k] > 0; }).sort(function (a, b) { return st.tables[b] - st.tables[a]; }).map(function (k) { return h('tr', null, [h('td', null, k), h('td', { class: 'r' }, st.tables[k])]); }))));
     }).catch(function (e) { body.innerHTML = ''; UI.toast(e.message, 'err'); });
 
     function newClient() {
-      var name = h('input', { placeholder: 'Rahul Mobiles' }), code = h('input', { placeholder: 'rahulmobiles', autocapitalize: 'none' }), owner = h('input', { placeholder: L('Owner ka naam', 'Owner name') }), ouser = h('input', { placeholder: 'manu', autocapitalize: 'none' }), opass = h('input', { placeholder: L('Owner ka pehla password', 'Owner\'s first password') }), email = h('input', { placeholder: 'owner@gmail.com' }), valid = h('input', { type: 'date' }), city = h('input', { placeholder: 'Delhi' }), state = h('input', { value: '07', placeholder: '07' });
+      var name = h('input', { placeholder: 'Rahul Mobiles' }), code = h('input', { placeholder: 'rahulmobiles', autocapitalize: 'none' }), owner = h('input', { placeholder: L('Owner ka name', 'Owner name') }), ouser = h('input', { placeholder: 'manu', autocapitalize: 'none' }), opass = h('input', { placeholder: L('Owner ka pehla password', 'Owner\'s first password') }), email = h('input', { placeholder: 'owner@gmail.com' }), valid = h('input', { type: 'date' }), city = h('input', { placeholder: 'Delhi' }), state = h('input', { value: '07', placeholder: '07' });
       var stype = h('select', null, [['both', L('Retail + trading (sab chalu)', 'Retail + trading (everything on)')], ['retail', L('Sirf retail counter', 'Retail counter only')], ['trading', L('Trading (dealer se dealer)', 'Trading (dealer to dealer)')], ['distributor', 'Distributor']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
       name.addEventListener('input', function () { if (!code.dataset.touched) code.value = name.value.toLowerCase().replace(/[^a-z0-9]/g, ''); });
       code.addEventListener('input', function () { code.dataset.touched = '1'; });
       var btn = h('button', { class: 'btn gold', onClick: function () {
-        if (!name.value.trim() || !code.value.trim()) return UI.toast(L('Naam aur code zaroori', 'Name and code required'), 'err');
+        if (!name.value.trim() || !code.value.trim()) return UI.toast(L('Name aur code zaroori', 'Name and code required'), 'err');
         btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; UI.toast(L('Sheet copy ban rahi hai (20–40 sec)…', 'Creating sheet copy (20–40 s)…'));
         API.call('clients.provision', { name: name.value.trim(), code: code.value.trim(), owner: owner.value, owner_username: ouser.value, owner_password: opass.value, owner_email: email.value, valid_till: valid.value, city: city.value, state_code: state.value, shop_type: stype.value }).then(function (r) {
           sh.close();
@@ -185,10 +185,10 @@
           UI.sheet(L('Client ban gaya ✅', 'Client created ✅'), h('div', null, [h('div', { class: 'card' }, h('pre', { style: { whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: '14px' } }, msg)), h('div', { class: 'row mt' }, [h('a', { class: 'btn gold', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank' }, 'WhatsApp'), h('button', { class: 'btn ghost', onClick: function () { navigator.clipboard && navigator.clipboard.writeText(msg); UI.toast(L('Copy ho gaya', 'Copied')); } }, 'Copy')]), h('div', { class: 'xs mute mt' }, L('Owner pehle login par password badle. Sheet: ', 'Owner should change the password on first login. Sheet: ') + r.sheet_url)]), { onClose: function () { App.render(); } });
         }).catch(function (e) { UI.toast(e.message, 'err'); btn.disabled = false; btn.textContent = L('Banao', 'Create'); });
       } }, L('Banao', 'Create'));
-      var sh = UI.sheet('+ New client', h('div', null, [h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Shop ka naam', 'Shop name')), name]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Shop code (link mein)', 'Shop code (in link)')), code])]),
-        h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Dukaan kaisi hai (isi se suvidha chalu / band hoti hai, baad mein badal sakte hain)', 'Kind of shop (sets which features are on, can be changed later)')), stype]),
+      var sh = UI.sheet('+ New client', h('div', null, [h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Shop ka name', 'Shop name')), name]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Shop code (link mein)', 'Shop code (in link)')), code])]),
+        h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Shop kaisi hai (isi se suvidha chalu / band hoti hai, baad mein badal sakte hain)', 'Kind of shop (sets which features are on, can be changed later)')), stype]),
         h('div', { class: 'sec' }, [h('span', null, L('Owner login', 'Owner login'))]),
-        h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Owner naam', 'Owner name')), owner]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'Email (bill copy)'), email])]),
+        h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('Owner name', 'Owner name')), owner]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'Email (bill copy)'), email])]),
         h('div', { class: 'grid2' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'Username'), ouser]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'Password'), opass])]),
         h('div', { class: 'sec' }, [h('span', null, L('Plan & jagah', 'Plan & place'))]),
         h('div', { class: 'grid3' }, [h('div', { class: 'field' }, [h('label', { class: 'lbl' }, L('License valid till', 'License valid till')), valid]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'City'), city]), h('div', { class: 'field' }, [h('label', { class: 'lbl' }, 'State code'), state])]),

@@ -172,3 +172,46 @@ table.tbl .r{text-align:right}
   body.haskeys .tabbar,body.haskeys .footbar{left:var(--kl);transform:none;max-width:min(1100px,calc(100vw - var(--kw)))}
 }
 @media print{#keys-panel,#keys-tab{display:none!important}}
+
+/* ---- Photo / chat se bill ---- */
+.bigbtn.alt{background:var(--black);margin-top:10px;min-height:68px;padding:14px 18px}.bigbtn.alt .ic{background:var(--gold);color:var(--on-gold);width:42px;height:42px}.bigbtn.alt .t{color:#fff;font-size:17px}.bigbtn.alt .s{color:var(--gold)}
+.chat{display:flex;flex-direction:column;gap:10px}
+.bub{max-width:86%;padding:10px 14px;border-radius:16px;font-size:14.5px;line-height:1.4;white-space:pre-wrap;word-break:break-word}
+.bub.me{align-self:flex-end;background:var(--black);color:#fff;border-bottom-right-radius:4px}
+.bub.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.bub.err{border-color:var(--red);background:var(--red-t)}
+.bub-imgs{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.bub-imgs img{width:96px;height:96px;object-fit:cover;border-radius:10px}
+.dr{align-self:stretch}.dr.old{opacity:.55}
+.dr-h{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--gold-d);margin-bottom:6px}
+.dr-row{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.dr-row:last-child{border-bottom:0}
+.dr-k{flex:0 0 78px;font-size:12px;color:var(--mute);padding-top:2px}.dr-v{flex:1;min-width:0;font-size:14px}
+.chat-eg{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--soft);border-radius:8px;padding:8px 10px;margin-top:6px}
+.chat-link{display:block;margin:10px auto 0;font-size:12.5px;color:var(--mute);text-decoration:underline}
+.chat-bar{gap:8px;padding-top:10px}
+.chat-ta{flex:1;min-height:46px;max-height:120px;resize:none;border-radius:14px;padding:12px 14px;font-size:15px;line-height:1.3}
+.chat-cam,.chat-send{flex:0 0 46px;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.chat-cam{background:var(--soft);color:var(--ink);border:1.5px solid var(--line)}.chat-send{background:var(--gold);color:var(--on-gold)}
+.chat-thumbs{display:flex;gap:8px}.chat-thumbs:empty{display:none}
+.chat-thumb{position:relative}.chat-thumb img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.chat-thumb button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--black);color:#fff;font-size:13px;line-height:20px;text-align:center}
+
+/* ---- v4.2: scan, mic, quick row ---- */
+.quickrow{display:flex;gap:8px;margin:0 0 12px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.quick{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:12px;background:var(--soft);color:inherit;font-size:13px;font-weight:700;white-space:nowrap;text-decoration:none}
+.chat-cam.mic.on{background:var(--red,#c0392b);color:#fff;animation:micp 1s infinite}
+@keyframes micp{50%{opacity:.55}}
+.scan-wrap{position:fixed;inset:0;z-index:9999;background:#000;color:#fff;display:flex;flex-direction:column}
+.scan-top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.scan-count{min-width:44px;height:44px;border-radius:22px;background:var(--gold,#c9a227);color:#000;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;padding:0 10px}
+.scan-view{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#111}
+.scan-video{width:100%;height:100%;object-fit:cover}
+.scan-frame{position:absolute;left:8%;right:8%;top:28%;bottom:28%;border:2px solid rgba(255,255,255,.75);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.28);pointer-events:none}
+.scan-status{position:absolute;left:16px;right:16px;bottom:14px;text-align:center;font-size:13px}
+.scan-list{flex:0 0 auto;max-height:22vh;overflow:auto;padding:6px 14px;font-family:monospace;font-size:13px}
+.scan-line{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.scan-line.bad{color:#ff8a80}
+.scan-foot{display:flex;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));align-items:center}
+.scan-manual{flex:1 1 auto;min-width:0;height:44px;border-radius:10px;border:0;padding:0 12px;font-size:15px;background:#222;color:#fff}
+.scan-btn{flex:0 0 auto;height:44px;padding:0 14px;border-radius:10px;border:0;background:#333;color:#fff;font-weight:700;font-size:14px}
+.scan-btn.gold{background:var(--gold,#c9a227);color:#000}
+.upi-qr{display:inline-block;text-align:center;font-size:10px}

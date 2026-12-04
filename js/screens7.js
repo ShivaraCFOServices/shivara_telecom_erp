@@ -34,7 +34,7 @@
       .catch(function (e) { btn.disabled = false; btn.textContent = label; UI.toast(e.message, 'err', 6000); });
   }
   function parties(kind) { var m = API.state.masters || { parties: [] }; return m.parties.filter(function (p) { return !kind || p.type === kind || p.type === 'Both'; }); }
-  function partySel(kind, v, blank) { return Quick.attach(sel([['', blank || L('Chunein', 'Choose', 'चुनें')]].concat(parties(kind).map(function (p) { return [p.id, p.name]; })), v), kind === 'Customer' ? L('Naya dealer / grahak', 'New dealer / customer') : L('Naya supplier', 'New supplier'), Quick.party(kind || 'Supplier')); }
+  function partySel(kind, v, blank) { return Quick.attach(sel([['', blank || L('Chunein', 'Choose', 'चुनें')]].concat(parties(kind).map(function (p) { return [p.id, p.name]; })), v), kind === 'Customer' ? L('Naya dealer / customer', 'New dealer / customer') : L('Naya supplier', 'New supplier'), Quick.party(kind || 'Supplier')); }
   function modeSel(kinds, v) { var m = (API.state.masters || {}).paymentModes || []; return sel(m.filter(function (x) { return !kinds || kinds.indexOf(x.kind) >= 0; }).map(function (x) { return [x.id, x.name]; }), v); }
   function monthStart() { return UI.today().slice(0, 8) + '01'; }
   function fyStart() { var t = UI.today(), y = Number(t.slice(0, 4)); return (Number(t.slice(5, 7)) >= 4 ? y : y - 1) + '-04-01'; }
@@ -58,13 +58,13 @@
       var items = [];
       var add = function (mod, perm, href, ic, title, sub, right) { if (API.on(mod) && (!perm || API.can(perm))) items.push(row(title, sub, right, { href: href, avatar: icon(ic, 18) })); };
       add('schemes', 'schemes', '#/schemes', 'chart', L('Scheme aur claim', 'Schemes and claims', 'स्कीम और क्लेम'), x.schemes ? L('Aana baaki ', 'Pending ') + UI.short(x.schemes.pending) + ' · ' + L('claim banana baaki ', 'to be claimed ') + UI.short(x.schemes.unclaimed) : L('brand ki scheme, slab, claim', 'brand schemes, slabs, claims'));
-      add('price_drop', 'schemes', '#/pricedrop', 'box', L('Price drop claim', 'Price drop claim', 'प्राइस ड्रॉप क्लेम'), L('daam gira to stock ka claim, IMEI list ke saath', 'claim on stock when the price falls, with IMEI list'));
+      add('price_drop', 'schemes', '#/pricedrop', 'box', L('Price drop claim', 'Price drop claim', 'प्राइस ड्रॉप क्लेम'), L('rate gira to stock ka claim, IMEI list ke saath', 'claim on stock when the price falls, with IMEI list'));
       add('schemes', 'reports', '#/margin', 'chart', L('Asli margin', 'True margin', 'असली मार्जिन'), L('bill ka margin + scheme', 'bill margin + scheme'));
       add('finance', 'sale', '#/finance', 'bank', L('Finance company ka hisaab', 'Finance company reconciliation', 'फ़ाइनेंस कंपनी का हिसाब'), x.finance ? x.finance.deals + L(' file · aana baaki ', ' files · pending ') + UI.short(x.finance.pending) : L('DO number se milaan', 'match by DO number'));
       add('income', 'sale', '#/income', 'wallet', L('Upar ki kamai', 'Other income', 'ऊपर की कमाई'), x.income ? L('Is mahine ', 'This month ') + UI.short(x.income.month) + ' · ' + L('aana baaki ', 'pending ') + UI.short(x.income.pending) : L('protection plan, SIM, recharge', 'protection plan, SIM, recharge'));
       add('incentive', 'reports', '#/incentive', 'users', L('Staff incentive', 'Staff incentives', 'स्टाफ़ इंसेंटिव'), L('kisne kitna becha, kitna banta hai', 'who sold what and what is due'));
-      add('partner_share', 'accounts', '#/partners', 'users', L('Partner ka munafa batwara', 'Partner profit sharing', 'पार्टनर का मुनाफ़ा बँटवारा'), L('hissa %, poonji par byaaj, salary', 'share %, interest on capital, salary'));
-      add('b2b', 'reports', '#/dealers', 'users', L('Dealer ka udhaar', 'Dealer credit', 'डीलर का उधार'), x.dealers ? L('Baaki ', 'Owed ') + UI.short(x.dealers.owed) + (x.dealers.overdue ? ' · ' + L('samay paar ', 'overdue ') + UI.short(x.dealers.overdue) : '') + (x.dealers.over_limit ? ' · ' + x.dealers.over_limit + L(' seema paar', ' over limit') : '') : L('seema, din, baaki', 'limit, days, balance'));
+      add('partner_share', 'accounts', '#/partners', 'users', L('Partner ka profit batwara', 'Partner profit sharing', 'पार्टनर का मुनाफ़ा बँटवारा'), L('hissa %, poonji par byaaj, salary', 'share %, interest on capital, salary'));
+      add('b2b', 'reports', '#/dealers', 'users', L('Dealer ka udhaar', 'Dealer credit', 'डीलर का उधार'), x.dealers ? L('Baaki ', 'Owed ') + UI.short(x.dealers.owed) + (x.dealers.overdue ? ' · ' + L('samay paar ', 'overdue ') + UI.short(x.dealers.overdue) : '') + (x.dealers.over_limit ? ' · ' + x.dealers.over_limit + L(' limit paar', ' over limit') : '') : L('limit, din, baaki', 'limit, days, balance'));
       add('used', 'stock', '#/used', 'phone', L('Purana phone register', 'Used phone register', 'पुराना फ़ोन रजिस्टर'), x.used ? (x.used.pending ? x.used.pending + L(' phone ka check baaki', ' phones to be checked') : L('sab phone ka check ho chuka', 'all phones checked')) : L('IMEI ka sarkari check aur ID', 'government IMEI check and ID'));
       add('schemes', 'reports', '#/tds', 'edit', L('Scheme par kata TDS', 'TDS cut on schemes', 'स्कीम पर कटा TDS'), L('26AS se milane ke liye', 'to match with 26AS'));
       pg.set([items.length ? h('div', { class: 'card pad0 list menu' }, items) : h('div', { class: 'empty' }, L('Abhi yahan kuch chalu nahi hai. More > Suvidha mein chalu karein.', 'Nothing is switched on here yet. Turn features on in More > Features.'))]);
@@ -74,8 +74,8 @@
   };
 
   // ---------- Schemes ----------
-  var TYPES = function () { return [['sellout', L('Bikne par (sell-out)', 'On sale (sell-out)')], ['sellin', L('Kharid par (sell-in)', 'On purchase (sell-in)')], ['activation', L('Activation par', 'On activation')], ['manual', L('Haath se (sirf rakam)', 'Manual (amount only)')]]; };
-  function typeName(t) { return ({ sellout: L('Bikne par', 'Sell-out'), sellin: L('Kharid par', 'Sell-in'), activation: 'Activation', price_drop: 'Price drop', manual: L('Haath se', 'Manual') })[t] || t; }
+  var TYPES = function () { return [['sellout', L('Bikne par (sell-out)', 'On sale (sell-out)')], ['sellin', L('Purchase par (sell-in)', 'On purchase (sell-in)')], ['activation', L('Activation par', 'On activation')], ['manual', L('Haath se (sirf amount)', 'Manual (amount only)')]]; };
+  function typeName(t) { return ({ sellout: L('Bikne par', 'Sell-out'), sellin: L('Purchase par', 'Sell-in'), activation: 'Activation', price_drop: 'Price drop', manual: L('Haath se', 'Manual') })[t] || t; }
   function nextLine(s) { var n = s.next; if (!n || !(n.need > 0)) return null; return L(n.need + ' aur bikein to ' + (n.extra_on_reach > 0 ? money(n.extra_on_reach, true) + ' aur banega' : 'agla slab lagega'), n.need + ' more to go' + (n.extra_on_reach > 0 ? ' for ' + money(n.extra_on_reach, true) + ' extra' : ' for the next slab')); }
 
   S.schemes = function (params) {
@@ -92,7 +92,7 @@
     } else {
       API.fast('schemes.list', {}).then(function (rows) {
         var list = rows.filter(function (s) { return tab === 'run' ? s.status === 'Active' : s.status !== 'Active'; });
-        pg.set([tabs, h('div', { class: 'mt' }), tab === 'run' && rows.some(function (x) { return x.type === 'activation' && x.status === 'Active'; }) ? h('a', { class: 'btn ghost mb', href: '#/activation' }, L('Activation ki tareekh daalo', 'Enter activation dates')) : null, list.length ? h('div', null, list.map(schemeCard)) : h('div', { class: 'empty' }, tab === 'run' ? L('Koi scheme nahi chal rahi. Upar "+ Nayi" se jodein.', 'No scheme is running. Add one with "+ New" above.') : L('Kuch nahi', 'Nothing here'))]);
+        pg.set([tabs, h('div', { class: 'mt' }), tab === 'run' && rows.some(function (x) { return x.type === 'activation' && x.status === 'Active'; }) ? h('a', { class: 'btn ghost mb', href: '#/activation' }, L('Activation ki date daalo', 'Enter activation dates')) : null, list.length ? h('div', null, list.map(schemeCard)) : h('div', { class: 'empty' }, tab === 'run' ? L('Koi scheme nahi chal rahi. Upar "+ Nayi" se jodein.', 'No scheme is running. Add one with "+ New" above.') : L('Kuch nahi', 'Nothing here'))]);
       }).catch(fail(pg));
     }
     return pg.wrap;
@@ -115,11 +115,11 @@
       var s = d.scheme, live = d.live, p = s.payout || {};
       pg.wrap.querySelector('.title').textContent = s.name;
       pg.wrap.querySelector('.grow').appendChild(h('div', { class: 'sub' }, (s.party_name || '') + ' · ' + typeName(s.type) + ' · ' + UI.fdate(s.from_date) + (s.to_date && s.to_date !== s.from_date ? ' → ' + UI.fdate(s.to_date) : '')));
-      var rule = p.mode === 'slab' ? (p.slabs || []).map(function (x) { return x.min + '+ : ' + (x.pct ? x.pct + '%' : '₹' + x.amount); }).join('  ·  ') + (p.slab_apply === 'above' ? L('  (sirf slab ke baad wale par)', '  (only on units after the slab)') : L('  (sab phone par)', '  (on all units)')) : p.mode === 'pct' ? p.pct + '% ' + (p.pct_on === 'sale' ? L('bikri par', 'of sale value') : L('kharid par', 'of purchase value')) : p.mode === 'flat' ? L('Target ', 'Target ') + p.target + ' → ₹' + p.flat_amount : '₹' + (p.amount || 0) + L(' har phone', ' per unit');
+      var rule = p.mode === 'slab' ? (p.slabs || []).map(function (x) { return x.min + '+ : ' + (x.pct ? x.pct + '%' : '₹' + x.amount); }).join('  ·  ') + (p.slab_apply === 'above' ? L('  (sirf slab ke baad wale par)', '  (only on units after the slab)') : L('  (sab phone par)', '  (on all units)')) : p.mode === 'pct' ? p.pct + '% ' + (p.pct_on === 'sale' ? L('sale par', 'of sale value') : L('purchase par', 'of purchase value')) : p.mode === 'flat' ? L('Target ', 'Target ') + p.target + ' → ₹' + p.flat_amount : '₹' + (p.amount || 0) + L(' har phone', ' per unit');
       var nl = nextLine({ next: live.next });
       var claimBtn = h('button', { class: 'btn gold', disabled: !live.count, onClick: function () {
         if (s.direction === 'give' && !s.party_id) return dealerClaimSheet(s, d.by_party || []);
-        UI.confirm(L(live.count + ' phone ka claim banega, rakam ' + money(live.expected, true) + '. Banayein?', 'A claim for ' + live.count + ' units worth ' + money(live.expected, true) + ' will be made. Continue?')).then(function (ok) { if (ok) run(claimBtn, API.call('schemes.claim', { scheme_id: s.id }), L('Claim ban gaya', 'Claim created'), function (r) { location.hash = '#/claim/' + r.claim.id; }); });
+        UI.confirm(L(live.count + ' phone ka claim banega, amount ' + money(live.expected, true) + '. Banayein?', 'A claim for ' + live.count + ' units worth ' + money(live.expected, true) + ' will be made. Continue?')).then(function (ok) { if (ok) run(claimBtn, API.call('schemes.claim', { scheme_id: s.id }), L('Claim ban gaya', 'Claim created'), function (r) { location.hash = '#/claim/' + r.claim.id; }); });
       } }, L('Claim banao', 'Create claim') + (live.count ? ' · ' + money(live.expected, true) : ''));
       pg.set([
         h('div', { class: 'grid2' }, [stat(L('Abhi tak bana', 'Earned so far'), money(live.expected, true), live.count + ' ' + t('pcs'), 'green'), stat(L('Niyam', 'Rule'), rule.length > 26 ? '' : rule, rule.length > 26 ? rule : null)]),
@@ -149,7 +149,7 @@
     var canGive = API.on('b2b');
     var dir = chips([['receive', L('Humein milti hai', 'We receive')], ['give', L('Hum dealer ko dete hain', 'We give to dealers')]], s.direction || 'receive', function () { partyBox.innerHTML = ''; partyBox.appendChild(partyField()); });
     var name = inp(s.name, { placeholder: L('jaise: Vivo July sell-out', 'e.g. Vivo July sell-out') });
-    var party, partyNew = inp('', { placeholder: L('ya naya naam likhein', 'or type a new name') });
+    var party, partyNew = inp('', { placeholder: L('ya naya name likhein', 'or type a new name') });
     function partyField() { var give = dir.val === 'give'; party = partySel(give ? 'Customer' : 'Supplier', s.party_id, give ? L('Sab dealer', 'All dealers') : undefined); return F(give ? L('Kis dealer ko', 'Which dealer') : L('Kaun deta hai (brand / distributor)', 'Who gives it (brand / distributor)'), h('div', null, [party, give ? null : h('div', { style: { marginTop: '6px' } }, partyNew)])); }
     var partyBox = h('div', null, partyField());
     var brand = Quick.attach(sel([['', L('Sab brand', 'All brands')]].concat(m.brands.map(function (b) { return [b.id, b.name]; })), s.brand_id), Quick.label.brand(), Quick.brand());
@@ -164,22 +164,22 @@
       modelBox.appendChild(F(L('Sirf in model par (khaali = sab)', 'Only these models (blank = all)'), h('div', { class: 'chips' }, items.map(function (it) { return h('button', { class: 'chip' + (picked[it.id] ? ' on' : ''), onClick: function () { if (picked[it.id]) delete picked[it.id]; else picked[it.id] = 1; this.classList.toggle('on'); } }, it.model_name); }))));
     }
     brand.addEventListener('change', function () { picked = {}; drawModels(); }); drawModels();
-    var minP = numInp(f.min_price, '0'), maxP = numInp(f.max_price, L('koi seema nahi', 'no limit'));
+    var minP = numInp(f.min_price, '0'), maxP = numInp(f.max_price, L('koi limit nahi', 'no limit'));
     // payout
     var amount = numInp(p.amount, '₹'), pct = numInp(p.pct, '%'), target = numInp(p.target), flat = numInp(p.flat_amount, '₹');
-    var pctOn = sel([['purchase', L('Kharid ke daam par', 'On purchase value')], ['sale', L('Bikri ke daam par', 'On sale value')]], p.pct_on || 'purchase');
+    var pctOn = sel([['purchase', L('Purchase ke rate par', 'On purchase value')], ['sale', L('Sale ke rate par', 'On sale value')]], p.pct_on || 'purchase');
     var slabApply = sel([['all', L('Slab lagte hi sab phone par', 'On all units once the slab is reached')], ['above', L('Sirf slab ke baad wale phone par', 'Only on units after the slab')]], p.slab_apply || 'all');
     var slabs = (p.slabs && p.slabs.length ? p.slabs : [{}, {}, {}]).map(function (x) { return { min: numInp(x.min, L('kitne phone', 'units')), amount: numInp(x.amount, '₹ / phone'), pct: numInp(x.pct, '%') }; });
     var slabBox = h('div', null, slabs.map(function (x) { return h('div', { class: 'row', style: { marginBottom: '8px' } }, [x.min, x.amount, x.pct]); }));
     var payBody = h('div');
-    var mode = chips([['per_unit', L('Har phone ₹', 'Per unit ₹')], ['slab', L('Slab', 'Slab')], ['pct', '%'], ['flat', L('Target par ek rakam', 'Lump sum on target')]], p.mode || 'per_unit', drawPay);
+    var mode = chips([['per_unit', L('Har phone ₹', 'Per unit ₹')], ['slab', L('Slab', 'Slab')], ['pct', '%'], ['flat', L('Target par ek amount', 'Lump sum on target')]], p.mode || 'per_unit', drawPay);
     function drawPay() {
       payBody.innerHTML = '';
       var v = mode.val;
       if (v === 'per_unit') payBody.appendChild(F(L('Har phone par kitna', 'Amount per unit'), amount));
       if (v === 'slab') { payBody.appendChild(F(L('Slab: kitne phone se · ₹ har phone · ya %', 'Slabs: from units · ₹ per unit · or %'), slabBox)); payBody.appendChild(F(L('Slab kaise lagega', 'How the slab applies'), slabApply)); }
       if (v === 'pct') { payBody.appendChild(F(L('Kitna %', 'Percent'), pct)); payBody.appendChild(F(L('Kis par', 'On what'), pctOn)); }
-      if (v === 'flat') payBody.appendChild(h('div', { class: 'row' }, [F(L('Target (phone)', 'Target (units)'), target), F(L('Rakam ₹', 'Amount ₹'), flat)]));
+      if (v === 'flat') payBody.appendChild(h('div', { class: 'row' }, [F(L('Target (phone)', 'Target (units)'), target), F(L('Amount ₹', 'Amount ₹'), flat)]));
     }
     drawPay();
     var settle = sel([['credit_note', L('Credit note (bill mein adjust)', 'Credit note (adjusted in account)')], ['bank', L('Seedha bank mein', 'Paid into bank')]], s.settle_as || 'credit_note');
@@ -188,7 +188,7 @@
     var status = sel([['Active', L('Chal rahi', 'Running')], ['Closed', L('Band', 'Closed')]], s.status || 'Active');
     var notes = h('textarea', { value: s.notes || '', placeholder: L('scheme ka circular / shart', 'scheme circular / conditions') });
     var typeDeps = h('div');
-    function drawType() { typeDeps.innerHTML = ''; if (type.value !== 'manual') { typeDeps.appendChild(h('div', { class: 'row' }, [F(L('Kab se', 'From'), from), F(L('Kab tak', 'Till'), to)])); typeDeps.appendChild(F('Brand', brand)); typeDeps.appendChild(modelBox); typeDeps.appendChild(h('div', { class: 'row' }, [F(L('Daam kam se kam', 'Price from'), minP), F(L('Daam zyada se zyada', 'Price up to'), maxP)])); typeDeps.appendChild(h('div', { class: 'sec' }, [h('span', null, L('Kitna milega', 'Payout'))])); typeDeps.appendChild(mode); typeDeps.appendChild(h('div', { class: 'mt' })); typeDeps.appendChild(payBody); } }
+    function drawType() { typeDeps.innerHTML = ''; if (type.value !== 'manual') { typeDeps.appendChild(h('div', { class: 'row' }, [F(L('Kab se', 'From'), from), F(L('Kab tak', 'Till'), to)])); typeDeps.appendChild(F('Brand', brand)); typeDeps.appendChild(modelBox); typeDeps.appendChild(h('div', { class: 'row' }, [F(L('Rate kam se kam', 'Price from'), minP), F(L('Rate zyada se zyada', 'Price up to'), maxP)])); typeDeps.appendChild(h('div', { class: 'sec' }, [h('span', null, L('Kitna milega', 'Payout'))])); typeDeps.appendChild(mode); typeDeps.appendChild(h('div', { class: 'mt' })); typeDeps.appendChild(payBody); } }
     type.addEventListener('change', drawType); drawType();
     var btn = h('button', { class: 'btn gold', onClick: function () {
       var payout = { mode: mode.val, amount: UI.num(amount.value), pct: UI.num(pct.value), pct_on: pctOn.value, target: UI.num(target.value), flat_amount: UI.num(flat.value), slab_apply: slabApply.value, slabs: slabs.map(function (x) { return { min: UI.num(x.min.value), amount: UI.num(x.amount.value), pct: UI.num(x.pct.value) }; }).filter(function (x) { return x.min > 0; }) };
@@ -197,16 +197,16 @@
     var wrap = h('div');
     wrap.appendChild(UI.topbar(s.id ? s.name : L('Nayi scheme', 'New scheme', 'नई स्कीम'), '', { back: s.id ? '#/scheme/' + s.id : '#/schemes' }));
     wrap.appendChild(h('div', { class: 'content' }, [
-      h('div', { class: 'card' }, [canGive ? F(L('Scheme kiski', 'Direction'), dir) : null, F(L('Scheme ka naam', 'Scheme name'), name), partyBox, F(L('Kis baat par', 'Based on'), type), typeDeps]),
+      h('div', { class: 'card' }, [canGive ? F(L('Scheme kiski', 'Direction'), dir) : null, F(L('Scheme ka name', 'Scheme name'), name), partyBox, F(L('Kis baat par', 'Based on'), type), typeDeps]),
       h('div', { class: 'card mt' }, [F(L('Paisa kaise aata hai', 'How it is settled'), settle), F('TDS %', tds, L('194R / 194H mein jo katta hai. Na katta ho to 0.', 'What is deducted under 194R / 194H. Put 0 if none.')), h('label', { class: 'row', style: { minHeight: '44px' } }, [onlyParty, h('span', null, L('Sirf isi party se aaya maal gino', 'Count only stock bought from this party'))]), s.id ? F('Status', status) : null, F(L('Note', 'Notes'), notes)])
     ]));
     wrap.appendChild(h('div', { class: 'footbar' }, [btn]));
     return wrap;
   }
   function manualClaimSheet() {
-    var name = inp('', { placeholder: L('jaise: Display payout June', 'e.g. Display payout June') }), party = partySel('Supplier'), partyNew = inp('', { placeholder: L('ya naya naam', 'or a new name') }), amt = numInp('', '₹'), date = dateInp();
+    var name = inp('', { placeholder: L('jaise: Display payout June', 'e.g. Display payout June') }), party = partySel('Supplier'), partyNew = inp('', { placeholder: L('ya naya name', 'or a new name') }), amt = numInp('', '₹'), date = dateInp();
     var btn = h('button', { class: 'btn gold', onClick: function () { run(btn, API.call('schemes.manualClaim', { name: name.value, party_id: party.value, party_name: party.value ? '' : partyNew.value.trim(), amount: UI.num(amt.value), date: date.value }), L('Claim darj ho gaya', 'Claim recorded'), function (r) { sh.close(); location.hash = '#/claim/' + r.claim.id; }); } }, t('save'));
-    var sh = UI.sheet(L('Bina scheme ka claim', 'Claim without a scheme'), h('div', null, [F(L('Kis baat ka', 'What for'), name), F(L('Kisse aana hai', 'Due from'), h('div', null, [party, h('div', { style: { marginTop: '6px' } }, partyNew)])), h('div', { class: 'row' }, [F(L('Rakam', 'Amount'), amt), F(L('Tareekh', 'Date'), date)]), btn]));
+    var sh = UI.sheet(L('Bina scheme ka claim', 'Claim without a scheme'), h('div', null, [F(L('Kis baat ka', 'What for'), name), F(L('Kisse aana hai', 'Due from'), h('div', null, [party, h('div', { style: { marginTop: '6px' } }, partyNew)])), h('div', { class: 'row' }, [F(L('Amount', 'Amount'), amt), F(L('Date', 'Date'), date)]), btn]));
   }
 
   // ---------- one claim ----------
@@ -218,7 +218,7 @@
       pg.wrap.querySelector('.grow').appendChild(h('div', { class: 'sub' }, c.scheme_name + ' · ' + (c.party_name || '')));
       var text = function () { return (d.shop.name || '') + '\nClaim ' + c.claim_no + ' · ' + UI.fdate(c.date) + '\n' + c.scheme_name + '\n' + (c.units ? c.units + ' pcs · ' : '') + 'Rs ' + money(c.expected, true).replace('₹', '') + (d.units.length ? '\n\nIMEI:\n' + d.units.map(function (u) { return u.imei + '  ' + u.variant_name + '  Rs ' + u.amount; }).join('\n') : ''); };
       pg.set([
-        h('div', { class: 'grid2' }, [stat(L('Claim ki rakam', 'Claim amount'), money(c.expected, true), UI.fdate(c.date) + (c.units ? ' · ' + c.units + ' ' + t('pcs') : '')), stat(open ? L('Aana baaki', 'Pending') : c.status, open ? money(left, true) : money(c.received, true), Number(c.tds) ? 'TDS ' + money(c.tds, true) : (c.cn_no ? 'CN ' + c.cn_no : null), open ? 'red' : (c.status === 'Rejected' ? 'red' : 'green'))]),
+        h('div', { class: 'grid2' }, [stat(L('Claim ki amount', 'Claim amount'), money(c.expected, true), UI.fdate(c.date) + (c.units ? ' · ' + c.units + ' ' + t('pcs') : '')), stat(open ? L('Aana baaki', 'Pending') : c.status, open ? money(left, true) : money(c.received, true), Number(c.tds) ? 'TDS ' + money(c.tds, true) : (c.cn_no ? 'CN ' + c.cn_no : null), open ? 'red' : (c.status === 'Rejected' ? 'red' : 'green'))]),
         c.reason ? h('div', { class: 'note mt small' }, c.reason) : null,
         h('div', { class: 'row mt' }, [API.on('whatsapp') ? h('button', { class: 'btn ghost', onClick: function () { var p = (API.state.masters.parties || []).filter(function (x) { return x.id === c.party_id; })[0] || {}; wa(text(), p.mobile); } }, 'WhatsApp') : null, d.units.length ? h('button', { class: 'btn ghost', onClick: function () { csv(c.claim_no + '.csv', [['Claim', c.claim_no, c.scheme_name], ['Party', c.party_name], [], ['IMEI', 'Model', 'Date', 'Bill / Purchase', 'Amount']].concat(d.units.map(function (u) { return [u.imei, u.variant_name, u.event_date, u.ref_no, u.amount]; }))); } }, 'Excel ↓') : null]),
         open ? h('button', { class: 'btn gold mt', onClick: function () { receiveSheet(c, left); } }, c.direction === 'give' ? L('Dealer ko de diya', 'Paid to dealer') : L('Paisa / credit note aa gaya', 'Money / credit note received')) : null,
@@ -239,11 +239,11 @@
     function draw() {
       body.innerHTML = '';
       if (mode.val === 'credit_note') {
-        body.appendChild(h('div', { class: 'row' }, [F(L('Credit note no.', 'Credit note no.'), cn), F(L('Tareekh', 'Date'), date)]));
+        body.appendChild(h('div', { class: 'row' }, [F(L('Credit note no.', 'Credit note no.'), cn), F(L('Date', 'Date'), date)]));
         body.appendChild(h('label', { class: 'row', style: { minHeight: '44px' } }, [gst, h('span', null, L('Credit note par GST laga hai', 'This credit note carries GST'))]));
-        body.appendChild(h('div', { class: 'xs mute mb' }, L('GST na laga ho to ye seedhi aamdani hai, ITC wapas nahi karna padta. GST laga ho to kharid aur ITC dono kam honge.', 'Without GST it is plain income and no ITC is reversed. With GST, both purchase value and ITC come down.')));
+        body.appendChild(h('div', { class: 'xs mute mb' }, L('GST na laga ho to ye seedhi aamdani hai, ITC wapas nahi karna padta. GST laga ho to purchase aur ITC dono kam honge.', 'Without GST it is plain income and no ITC is reversed. With GST, both purchase value and ITC come down.')));
         var rbox = F('GST %', rate); rbox.className = 'field' + (gst.checked ? '' : ' hide'); body.appendChild(rbox); gst.onchange = function () { rbox.classList.toggle('hide', !gst.checked); };
-      } else { body.appendChild(h('div', { class: 'row' }, [F(L('Kis khaate mein', 'Into which account'), bank), F(L('Tareekh', 'Date'), date)])); }
+      } else { body.appendChild(h('div', { class: 'row' }, [F(L('Kis ledgers mein', 'Into which account'), bank), F(L('Date', 'Date'), date)])); }
     }
     draw();
     var tdsBtn = !give && tdsPct ? h('button', { class: 'goldc small b', onClick: function () { tds.value = Math.round(UI.num(amt.value) * tdsPct / 100); } }, tdsPct + '% ' + L('lagao', 'apply')) : null;
@@ -272,7 +272,7 @@
       run(btn, API.call('pricedrop.create', { party_id: party.value, brand_id: brand.value, date: date.value, lines: lines, update_price: upd.checked }), function (r) { return r.claim ? L(r.claim.units + ' phone ka claim bana: ' + money(r.claim.expected, true), 'Claim for ' + r.claim.units + ' units: ' + money(r.claim.expected, true)) : r.message; }, function (r) { API.invalidateMasters(); API.masters(true); if (r.claim) location.hash = '#/claim/' + r.claim.id; else { btn.disabled = false; btn.textContent = L('Claim banao', 'Create claim'); } });
     } }, L('Claim banao', 'Create claim'));
     var wrap = h('div'); wrap.appendChild(UI.topbar(L('Price drop claim', 'Price drop claim', 'प्राइस ड्रॉप क्लेम'), L('us din jo phone stock mein the unka claim', 'claim for units in stock that day'), { back: '#/kamai' }));
-    wrap.appendChild(h('div', { class: 'content' }, [h('div', { class: 'card' }, [F(L('Claim kisse', 'Claim from'), party), h('div', { class: 'row' }, [F('Brand', brand), F(L('Daam kab gira', 'Drop date'), date)]), h('label', { class: 'row', style: { minHeight: '44px' } }, [upd, h('span', null, L('Hamare daam bhi utne kam kar do', 'Reduce our prices by the same amount'))])]), h('div', { class: 'search mt', style: { height: '46px' } }, [icon('search'), q]), h('div', { class: 'mt' }), list]));
+    wrap.appendChild(h('div', { class: 'content' }, [h('div', { class: 'card' }, [F(L('Claim kisse', 'Claim from'), party), h('div', { class: 'row' }, [F('Brand', brand), F(L('Rate kab gira', 'Drop date'), date)]), h('label', { class: 'row', style: { minHeight: '44px' } }, [upd, h('span', null, L('Hamare rate bhi utne kam kar do', 'Reduce our prices by the same amount'))])]), h('div', { class: 'search mt', style: { height: '46px' } }, [icon('search'), q]), h('div', { class: 'mt' }), list]));
     wrap.appendChild(h('div', { class: 'footbar' }, [btn]));
     return wrap;
   };
@@ -285,7 +285,7 @@
       var T = d.total;
       pg.set([range(from, to, function (a, b) { location.hash = '#/margin?from=' + a + '&to=' + b; }),
         h('div', { class: 'grid2' }, [stat(L('Bill ka margin', 'Bill margin'), money(T.front, true), T.front_pct + '% · ' + T.units + ' ' + t('pcs')), stat(L('Scheme se', 'From schemes'), money(T.scheme, true), null, 'green')]),
-        h('div', { class: 'card mt', style: { background: 'var(--black)', color: '#fff' } }, [h('div', { class: 'xs', style: { color: '#bdbdbd' } }, L('Asli margin', 'True margin')), h('div', { style: { fontSize: '26px', fontWeight: 800, color: 'var(--gold)' } }, money(T.total, true)), h('div', { class: 'xs', style: { color: '#bdbdbd' } }, T.total_pct + '% ' + L('bikri par', 'of sales') + ' · ' + L('bikri ', 'sales ') + money(T.sale, true))]),
+        h('div', { class: 'card mt', style: { background: 'var(--black)', color: '#fff' } }, [h('div', { class: 'xs', style: { color: '#bdbdbd' } }, L('Asli margin', 'True margin')), h('div', { style: { fontSize: '26px', fontWeight: 800, color: 'var(--gold)' } }, money(T.total, true)), h('div', { class: 'xs', style: { color: '#bdbdbd' } }, T.total_pct + '% ' + L('sale par', 'of sales') + ' · ' + L('sale ', 'sales ') + money(T.sale, true))]),
         h('div', { class: 'sec' }, [h('span', null, L('Brand ke hisaab se', 'By brand'))]),
         d.brands.length ? h('div', { class: 'card pad0', style: { overflowX: 'auto' } }, h('table', { class: 'tbl' }, [h('thead', null, h('tr', null, [h('th', null, 'Brand'), h('th', { class: 'r' }, t('pcs')), h('th', { class: 'r' }, 'Bill'), h('th', { class: 'r' }, 'Scheme'), h('th', { class: 'r' }, L('Asli', 'True')), h('th', { class: 'r' }, '%')])), h('tbody', null, d.brands.map(function (b) { return h('tr', null, [h('td', { class: 'b' }, b.brand), h('td', { class: 'r' }, b.units), h('td', { class: 'r' }, money(b.front, true)), h('td', { class: 'r green' }, money(b.scheme, true)), h('td', { class: 'r b' }, money(b.total, true)), h('td', { class: 'r' }, b.total_pct)]); }))])) : h('div', { class: 'empty' }, t('no_match')),
         h('button', { class: 'btn ghost mt', onClick: function () { var b = this; b.disabled = true; API.call('schemes.margin', { from: from, to: to, detail: true }).then(function (x) { b.disabled = false; csv('margin-' + from + '-' + to + '.csv', [['Date', 'Bill', 'Item', 'IMEI', 'Sale', 'Landing', 'Bill margin', 'Scheme', 'True margin']].concat(x.rows.map(function (r) { return [String(r.date).slice(0, 10), r.bill_no, r.item, r.imei, r.sale, r.landing, r.front, r.scheme, r.total]; }))); }).catch(function (e) { b.disabled = false; UI.toast(e.message, 'err'); }); } }, L('Har phone ka hisaab Excel mein ↓', 'Unit-wise detail to Excel ↓'))]);
@@ -300,7 +300,7 @@
     API.fast('schemes.tds', { from: from, to: to }).then(function (d) {
       pg.set([range(from, to, function (a, b) { location.hash = '#/tds?from=' + a + '&to=' + b; }), stat(L('Kul TDS kata', 'Total TDS cut'), money(d.total_tds, true)),
         h('div', { class: 'sec' }, [h('span', null, L('Party ke hisaab se', 'By party')), d.rows.length ? h('button', { class: 'goldc', style: { textTransform: 'none', letterSpacing: 0 }, onClick: function () { csv('scheme-tds.csv', [['Claim', 'Date', 'Party', 'GSTIN', 'Gross', 'TDS']].concat(d.rows.map(function (r) { return [r.claim_no, String(r.date).slice(0, 10), r.party, r.gstin, r.gross, r.tds]; }))); } }, 'Excel ↓') : null]),
-        h('div', { class: 'card pad0 list' }, d.by_party.length ? d.by_party.map(function (r) { return row(r.party, L('Kul rakam ', 'Gross ') + money(r.gross, true), h('div', { class: 'amt' }, money(r.tds, true))); }) : h('div', { class: 'empty' }, L('Is dauraan koi TDS nahi kata', 'No TDS in this period')))]);
+        h('div', { class: 'card pad0 list' }, d.by_party.length ? d.by_party.map(function (r) { return row(r.party, L('Kul amount ', 'Gross ') + money(r.gross, true), h('div', { class: 'amt' }, money(r.tds, true))); }) : h('div', { class: 'empty' }, L('Is dauraan koi TDS nahi kata', 'No TDS in this period')))]);
     }).catch(fail(pg));
     return pg.wrap;
   };
@@ -309,9 +309,9 @@
   S.activation = function () {
     var ta = h('textarea', { rows: 9, placeholder: '356789012345678, 12/07/2026\n356789012345679, 13/07/2026', style: { fontFamily: 'monospace', fontSize: '13px' } });
     var out = h('div');
-    var btn = h('button', { class: 'btn gold', onClick: function () { run(btn, API.call('schemes.activation', { text: ta.value }), function (r) { return r.updated + L(' phone ki tareekh darj', ' units updated'); }, function (r) { btn.disabled = false; btn.textContent = t('save'); out.innerHTML = ''; if (r.not_found.length) out.appendChild(h('div', { class: 'note red mt small' }, L('Ye IMEI nahi mile: ', 'IMEI not found: ') + r.not_found.join(', '))); }); } }, t('save'));
-    var wrap = h('div'); wrap.appendChild(UI.topbar(L('Activation ki tareekh', 'Activation dates'), L('activation wali scheme isi se ginti hai', 'activation schemes count from this'), { back: '#/schemes' }));
-    wrap.appendChild(h('div', { class: 'content' }, [h('div', { class: 'card' }, [F(L('Har line mein: IMEI, tareekh (brand ki report se paste karein)', 'One per line: IMEI, date (paste from the brand report)'), ta), btn]), out]));
+    var btn = h('button', { class: 'btn gold', onClick: function () { run(btn, API.call('schemes.activation', { text: ta.value }), function (r) { return r.updated + L(' phone ki date darj', ' units updated'); }, function (r) { btn.disabled = false; btn.textContent = t('save'); out.innerHTML = ''; if (r.not_found.length) out.appendChild(h('div', { class: 'note red mt small' }, L('Ye IMEI nahi mile: ', 'IMEI not found: ') + r.not_found.join(', '))); }); } }, t('save'));
+    var wrap = h('div'); wrap.appendChild(UI.topbar(L('Activation ki date', 'Activation dates'), L('activation wali scheme isi se ginti hai', 'activation schemes count from this'), { back: '#/schemes' }));
+    wrap.appendChild(h('div', { class: 'content' }, [h('div', { class: 'card' }, [F(L('Har line mein: IMEI, date (brand ki report se paste karein)', 'One per line: IMEI, date (paste from the brand report)'), ta), btn]), out]));
     wrap.appendChild(UI.tabbar(''));
     return wrap;
   };

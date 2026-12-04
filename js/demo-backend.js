@@ -220,7 +220,7 @@ var Db = (function () {
   }
   function cacheKey_(name) { if (!ssId_) ss(); return 'tbl_' + ssId_.slice(-12) + '_' + name; }
   // ---- data version (per shop): any write changes it, so cached answers of read screens (Fast, Code.gs) are never stale ----
-  var dirty_ = {}, NOBUMP = { Sessions: 1, AuditLog: 1, Inbox: 1, PushSubs: 1, DocMeta: 1 };
+  var dirty_ = {}, NOBUMP = { Sessions: 1, AuditLog: 1, Inbox: 1, PushSubs: 1, DocMeta: 1, Memory: 1, SharedMemory: 1 };
   function newVer_() { return Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
   function bump_(id) { try { CacheService.getScriptCache().put('ver_' + String(id).slice(-12), newVer_(), 21600); } catch (e) { } }
   /** Current data version of this shop's sheet. */
@@ -611,7 +611,7 @@ var Auth = (function () {
       if (ROLE_DEFAULTS[role] === undefined || role === 'super_admin') throw apiError_('Ye role nahi de sakte', 403);
       var mine = perms(ctx.user);
       // ...and he cannot touch (not even the password of) a user who holds more than he does — otherwise he could take over that login.
-      if (before && !perms(before).every(function (k) { return mine.indexOf(k) >= 0; })) throw apiError_('Is user ke paas aapse zyada ijaazat hai, ise aap nahi badal sakte', 403);
+      if (before && !perms(before).every(function (k) { return mine.indexOf(k) >= 0; })) throw apiError_('Is user ke paas aapse zyada permission hai, ise aap nahi badal sakte', 403);
       permsArr = permsArr.filter(function (k, i) { return ADMIN_ONLY.indexOf(k) < 0 && mine.indexOf(k) >= 0 && permsArr.indexOf(k) === i; });
       if (!permsArr.length) permsArr = ['sale'];
     }
@@ -657,6 +657,19 @@ var Profile = (function () {
   var MODULES = {
     retail: ['Counter sale (retail)', 'Counter sale (retail)', 'काउंटर सेल (रिटेल)', 'sale'],
     b2b: ['Dealer / bulk sale (B2B)', 'Dealer / bulk sale (B2B)', 'डीलर / थोक सेल (B2B)', 'sale'],
+    smart: ['Photo / chat se bill', 'Bill from a photo or chat', 'फ़ोटो / चैट से बिल', 'sale'],
+    scan: ['Camera se scan (barcode, IMEI, QR)', 'Camera scan (barcode, IMEI, QR)', 'कैमरा से स्कैन (बारकोड, IMEI, QR)', 'sale'],
+    scan_ios: ['iPhone par bhi camera scan (alag reader, zaroorat par hi load hota hai)', 'Camera scan on iPhone too (extra reader, loaded only when needed)', 'iPhone पर भी कैमरा स्कैन', 'sale'],
+    voice: ['Bol kar likhna (mic button)', 'Speak to type (mic button)', 'बोल कर लिखना (माइक)', 'sale'],
+    memory: ['Seekha hua (AI ek baar, phir software khud)', 'Learned memory (AI once, then the software)', 'सीखा हुआ (याद)', 'setup'],
+    shared_memory: ['Product ki saanjhi yaad (sirf model / barcode; customer, rate kabhi nahi)', 'Shared product memory (models / barcodes only; never customers or prices)', 'प्रोडक्ट की साँझी याद', 'setup'],
+    auto_buy: ['Purchase: bill ki photo / PDF / QR se', 'Purchase from a bill photo / PDF / QR', 'ख़रीद: बिल की फ़ोटो / PDF / QR से', 'stock'],
+    stock_audit: ['Stock ginti (scan karke milana)', 'Stock count (scan and compare)', 'स्टॉक गिनती (स्कैन करके मिलाना)', 'stock'],
+    auto_money: ['Bank statement, 2B aur ek line mein expense', 'Bank statement, 2B and one-line expenses', 'बैंक स्टेटमेंट, 2B और एक लाइन में ख़र्चा', 'books'],
+    ask: ['Poochho (sawaal se report, madad)', 'Ask (reports and help by question)', 'पूछो (सवाल से रिपोर्ट, मदद)', 'setup'],
+    uploads: ['Kuch bhi upload (scheme circular, price list, GST certificate, purani list)', 'Upload anything (scheme circular, price list, GST certificate, old lists)', 'कुछ भी अपलोड', 'setup'],
+    reminders: ['Yaad dilana (dead stock, lena-dena, GST, har mahine ke expense)', 'Reminders (dead stock, dues, GST, monthly expenses)', 'याद दिलाना', 'setup'],
+    tg_digest: ['Shaam ka saar Telegram par', 'Evening summary on Telegram', 'शाम का सार Telegram पर', 'setup'],
     exchange: ['Exchange (purana phone lena)', 'Exchange (old phone intake)', 'एक्सचेंज (पुराना फ़ोन लेना)', 'sale'],
     repair: ['Repair job card', 'Repair job cards', 'रिपेयर जॉब कार्ड', 'sale'],
     schemes: ['Scheme aur claim', 'Schemes and claims', 'स्कीम और क्लेम', 'earn'],
@@ -666,13 +679,13 @@ var Profile = (function () {
     incentive: ['Staff incentive', 'Staff incentives', 'स्टाफ़ इंसेंटिव', 'earn'],
     income: ['Upar ki kamai (commission)', 'Other income (commissions)', 'ऊपर की कमाई (कमीशन)', 'earn'],
     notes: ['Credit / Debit note', 'Credit / Debit notes', 'क्रेडिट / डेबिट नोट', 'books'],
-    accounts: ['Accounts (cash, bank, khaate)', 'Accounts (cash, bank, ledgers)', 'अकाउंट्स (कैश, बैंक, खाते)', 'books'],
-    custom_words: ['Apne shabd (dukaan apne naam rakhe)', 'Own words (rename the terms)', 'अपने शब्द', 'setup'],
+    accounts: ['Accounts (cash, bank, ledgers)', 'Accounts (cash, bank, ledgers)', 'अकाउंट्स (कैश, बैंक, खाते)', 'books'],
+    custom_words: ['Apne shabd (shop apne name rakhe)', 'Own words (rename the terms)', 'अपने शब्द', 'setup'],
     bill_pdf: ['Bill ka PDF Drive mein aur email', 'Bill PDF in Drive and by email', 'बिल का PDF Drive में और ईमेल', 'setup'],
     doc_edit: ['Bill / voucher edit karna', 'Edit bills and vouchers', 'बिल / वाउचर एडिट करना', 'books'],
     doc_cancel: ['Bill / voucher cancel karna', 'Cancel bills and vouchers', 'बिल / वाउचर कैंसल करना', 'books'],
     doc_delete: ['Aakhri bill / voucher delete karna', 'Delete the last bill or voucher', 'आख़िरी बिल / वाउचर डिलीट करना', 'books'],
-    partner_share: ['Partner ka munafa batwara', 'Partner profit sharing', 'पार्टनर का मुनाफ़ा बँटवारा', 'books'],
+    partner_share: ['Partner ka profit batwara', 'Partner profit sharing', 'पार्टनर का मुनाफ़ा बँटवारा', 'books'],
     gst: ['GST summary aur locks', 'GST summary and locks', 'GST समरी और लॉक', 'books'],
     tally: ['Tally XML export', 'Tally XML export', 'Tally XML एक्सपोर्ट', 'books'],
     custom_fields: ['Apne field (custom fields)', 'Custom fields', 'अपने फ़ील्ड', 'setup'],
@@ -704,7 +717,7 @@ var Profile = (function () {
     return out;
   }
   function on(mod) { if (!MODULES[mod]) return true; var r = rows_()[mod]; return r ? (b_(r.enabled) && !b_(r.locked)) : !ADMIN[mod]; }
-  function requireOn(mod) { if (!on(mod)) throw apiError_('Ye suvidha is dukaan ke liye chalu nahi hai (' + mod + ')', 403); }
+  function requireOn(mod) { if (!on(mod)) throw apiError_('Ye suvidha is shop ke liye chalu nahi hai (' + mod + ')', 403); }
   function list() {
     var have = rows_();
     return ORDER.map(function (k) { var r = have[k] || {}; return { module: k, name: MODULES[k][0], name_en: MODULES[k][1], name_hi: MODULES[k][2], group: MODULES[k][3], enabled: r.module ? b_(r.enabled) : true, locked: r.module ? b_(r.locked) : !!ADMIN[k], admin: !!ADMIN[k] }; });
@@ -793,13 +806,13 @@ var Words = (function () {
   // key, base (jo list mein dikhta hai), setting (agar alag setting mein rakha hai), f = har bhasha mein is shabd ke roop
   var LIST = [
     { key: 'bill', base: 'Bill', f: { hinglish: ['bill'], hi: ['बिल'], en: ['bill', 'bills'] } },
-    { key: 'kharid', base: 'Maal Aaya', f: { hinglish: ['maal aaya', 'kharid'], hi: ['माल आया', 'ख़रीद'], en: ['purchase', 'purchases'] } },
+    { key: 'purchase', base: 'Purchase', f: { hinglish: ['purchase', 'purchase'], hi: ['माल आया', 'ख़रीद'], en: ['purchase', 'purchases'] } },
     { key: 'stock', base: 'Stock', f: { hinglish: ['stock'], hi: ['स्टॉक'], en: ['stock'] } },
     { key: 'party', base: 'Party', f: { hinglish: ['party', 'parties'], hi: ['पार्टी'], en: ['party', 'parties'] } },
-    { key: 'customer', base: 'Customer', f: { hinglish: ['customer', 'grahak'], hi: ['ग्राहक'], en: ['customer', 'customers'] } },
+    { key: 'customer', base: 'Customer', f: { hinglish: ['customer', 'customer'], hi: ['ग्राहक'], en: ['customer', 'customers'] } },
     { key: 'supplier', base: 'Supplier', f: { hinglish: ['supplier'], hi: ['सप्लायर'], en: ['supplier', 'suppliers'] } },
     { key: 'dealer', base: 'Dealer', f: { hinglish: ['dealer'], hi: ['डीलर'], en: ['dealer', 'dealers'] } },
-    { key: 'kharcha', base: 'Kharcha', f: { hinglish: ['kharcha'], hi: ['ख़र्चा'], en: ['expense', 'expenses'] } },
+    { key: 'expense', base: 'Expense', f: { hinglish: ['expense'], hi: ['ख़र्चा'], en: ['expense', 'expenses'] } },
     { key: 'udhaar', base: 'Udhaar', f: { hinglish: ['udhaar', 'udhar'], hi: ['उधार'], en: ['udhaar'] } },
     { key: 'scheme', base: 'Scheme', f: { hinglish: ['scheme'], hi: ['स्कीम'], en: ['scheme', 'schemes'] } },
     { key: 'claim', base: 'Claim', f: { hinglish: ['claim'], hi: ['क्लेम'], en: ['claim', 'claims'] } },
@@ -809,9 +822,9 @@ var Words = (function () {
     { key: 'staff', base: 'Staff', f: { hinglish: ['staff'], hi: ['स्टाफ़'], en: ['staff'] } },
     { key: 'incentive', base: 'Incentive', f: { hinglish: ['incentive'], hi: ['इंसेंटिव'], en: ['incentive', 'incentives'] } },
     { key: 'kamai', base: 'Kamai', f: { hinglish: ['kamai'], hi: ['कमाई'], en: ['earnings', 'income'] } },
-    { key: 'munafa', base: 'Munafa', f: { hinglish: ['munafa'], hi: ['मुनाफ़ा'], en: ['profit'] } },
+    { key: 'profit', base: 'Profit', f: { hinglish: ['profit'], hi: ['मुनाफ़ा'], en: ['profit'] } },
     { key: 'partner', base: 'Partner', f: { hinglish: ['partner'], hi: ['पार्टनर'], en: ['partner', 'partners'] } },
-    { key: 'dukaan', base: 'Dukaan', f: { hinglish: ['dukaan'], hi: ['दुकान'], en: ['shop'] } }
+    { key: 'shop', base: 'Shop', f: { hinglish: ['shop'], hi: ['दुकान'], en: ['shop'] } }
   ];
   function json_parse_(s) { try { return JSON.parse(s || '{}') || {}; } catch (e) { return {}; } }
   function set_(k, v) { Db.upsertBy('Settings', 'key', { key: k, value: String(v), updated_at: nowIso_() }); }
@@ -839,7 +852,7 @@ var Words = (function () {
     if (!s || typeof s !== 'string') return s;
     try { var e = engine_(); if (!e.rx) return s; e.rx.lastIndex = 0; return s.replace(e.rx, function (m) { var c = e.map[m.toLowerCase()]; return c ? shape_(m, c) : m; }); } catch (err) { return s; }
   }
-  /** { words: { key: 'naya naam' } } — khaali / wahi purana naam = wapas pehle jaisa. */
+  /** { words: { key: 'naya name' } } — khaali / wahi purana naam = wapas pehle jaisa. */
   function save(ctx, p) {
     Profile.requireOn('custom_words');
     var inw = (p && p.words) || {}, j = json_parse_(Db.setting('words_json', '')), before = custom();
@@ -876,6 +889,8 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  // Telegram bot ka sandesh (link mein ?tg=<shop>): HTML se 200 lautana zaroori hai, JSON output 302 deta hai aur Telegram dobara bhejta rehta hai
+  if (e && e.parameter && e.parameter.tg) { Smart.telegram(e); return HtmlService.createHtmlOutput('ok'); }
   var started = Date.now();
   var req = {};
   try {
@@ -952,9 +967,9 @@ var ROUTES = {
   'masters.savePaymentMode': { perm: 'settings', fn: function (ctx, d) { return Masters.savePaymentMode(ctx, d); } },
   /* Voucher ke andar se "+ Naya": sirf naya banta hai, purana badalta nahi. Party koi bhi login bana sakta hai jise koi voucher banane ka haq hai;
      item / brand wahi jise maal chadhane (purchase) ya item ka haq hai, taaki bikri ke counter se bina kharid ka maal na ban jaaye. */
-  'quick.party': { fn: function (ctx, d) { d = d || {}; delete d.id; delete d.opening_balance; if (!['sale', 'purchase', 'expense', 'accounts', 'parties', 'schemes'].some(function (k) { return Auth.can(ctx.user, k); })) throw apiError_('Party banane ka haq nahi hai'); return Masters.saveParty(ctx, d, true); } },
-  'quick.item': { fn: function (ctx, d) { d = d || {}; delete d.id; if (!(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items'))) throw apiError_('Naya item maal chadhane ke haq wala login bana sakta hai'); return Masters.saveItem(ctx, d, true); } },
-  'quick.brand': { fn: function (ctx, d) { d = d || {}; delete d.id; if (!(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items') || Auth.can(ctx.user, 'schemes'))) throw apiError_('Brand banane ka haq nahi hai'); return Masters.saveBrand(ctx, d, true); } },
+  'quick.party': { fn: function (ctx, d) { d = d || {}; delete d.id; delete d.opening_balance; if (!['sale', 'purchase', 'expense', 'accounts', 'parties', 'schemes'].some(function (k) { return Auth.can(ctx.user, k); })) throw apiError_('Party banane ki permission nahi hai'); return Masters.saveParty(ctx, d, true); } },
+  'quick.item': { fn: function (ctx, d) { d = d || {}; delete d.id; if (!(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items'))) throw apiError_('Naya item maal chadhane ki permission wala login bana sakta hai'); return Masters.saveItem(ctx, d, true); } },
+  'quick.brand': { fn: function (ctx, d) { d = d || {}; delete d.id; if (!(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items') || Auth.can(ctx.user, 'schemes'))) throw apiError_('Brand banane ki permission nahi hai'); return Masters.saveBrand(ctx, d, true); } },
   'quick.ledger': { fn: function (ctx, d) { return Ledger.quick(ctx, d || {}); } },
   'masters.deactivate': { perm: 'delete', fn: function (ctx, d) { return Masters.deactivate(ctx, d); } },
 
@@ -1125,10 +1140,43 @@ var ROUTES = {
   'push.key': { mod: 'push', fn: function () { return Push.publicKey(); } },
   'push.subscribe': { mod: 'push', fn: function (ctx, d) { return Push.subscribe(ctx, d); } },
   'push.unsubscribe': { fn: function (ctx, d) { return Push.unsubscribe(ctx, d); } },
-  'home.extras': { fn: function (ctx) { return Home.extras(ctx); } }
+  'home.extras': { fn: function (ctx) { return Home.extras(ctx); } },
+
+  // ---- photo / chat se bill ----
+  'smart.status': { mod: 'smart', fn: function (ctx) { return Smart.status(ctx); } },
+  'smart.config': { mod: 'smart', perm: 'settings', fn: function (ctx, d) { return Smart.config(ctx, d); } },
+  'smart.read': { mod: 'smart', perm: 'sale', fn: function (ctx, d) { return Smart.read(ctx, d); } },
+  'smart.check': { mod: 'smart', perm: 'sale', fn: function (ctx, d) { return Smart.check(ctx, d); } },
+  'smart.save': { mod: 'smart', perm: 'sale', fn: function (ctx, d) { return Smart.save(ctx, d); } },
+  'smart.tgCode': { mod: 'smart', perm: 'sale', fn: function (ctx) { return Smart.tgCode(ctx); } },
+  'smart.tgUnlink': { mod: 'smart', fn: function (ctx) { return Smart.tgUnlink(ctx); } },
+  // ---- v4.2: yaad + automation ----
+  'memory.list': { mod: 'memory', fn: function (ctx, d) { return Memory.list(ctx, d); } },
+  'memory.remove': { mod: 'memory', perm: 'settings', fn: function (ctx, d) { return Memory.remove(ctx, d); } },
+  'auto.scan': { mod: 'scan', fn: function (ctx, d) { return Auto.scan(ctx, d); } },
+  'auto.audit': { mod: 'stock_audit', perm: 'stock', fn: function (ctx, d) { return Auto.audit(ctx, d); } },
+  'auto.customer': { perm: 'sale', fn: function (ctx, d) { return Auto.customer(ctx, d); } },
+  'auto.rate': { perm: 'sale', fn: function (ctx, d) { return Auto.rate(ctx, d); } },
+  'auto.say': { mod: 'ask', fn: function (ctx, d) { return Auto.say(ctx, d); } },
+  'auto.saySave': { mod: 'ask', perm: 'expense', fn: function (ctx, d) { return Auto.saySave(ctx, d); } },
+  'auto.askLearn': { mod: 'ask', fn: function (ctx, d) { return Auto.askLearn(ctx, d); } },
+  'auto.reminders': { mod: 'reminders', fn: function (ctx, d) { return Auto.reminders(ctx, d); } },
+  'auto.recurringSave': { mod: 'reminders', perm: 'expense', fn: function (ctx, d) { return Auto.recurringSave(ctx, d); } },
+  'auto.recurringDone': { mod: 'reminders', perm: 'expense', fn: function (ctx, d) { return Auto.recurringDone(ctx, d); } },
+  'auto.gstr1': { mod: 'gst', perm: 'gst', fn: function (ctx, d) { return Auto.gstr1(ctx, d); } },
+  'auto.buyRead': { mod: 'auto_buy', perm: 'purchase', fn: function (ctx, d) { return AutoDocs.buyRead(ctx, d); } },
+  'auto.buyCheck': { mod: 'auto_buy', perm: 'purchase', fn: function (ctx, d) { return AutoDocs.buyCheck(ctx, d); } },
+  'auto.buySave': { mod: 'auto_buy', perm: 'purchase', fn: function (ctx, d) { return AutoDocs.buySave(ctx, d); } },
+  'auto.bankRead': { mod: 'auto_money', perm: 'accounts', fn: function (ctx, d) { return AutoDocs.bankRead(ctx, d); } },
+  'auto.bankApply': { mod: 'auto_money', perm: 'accounts', fn: function (ctx, d) { return AutoDocs.bankApply(ctx, d); } },
+  'auto.twoB': { mod: 'auto_money', perm: 'gst', fn: function (ctx, d) { return AutoDocs.twoB(ctx, d); } },
+  'auto.doc': { mod: 'uploads', fn: function (ctx, d) { return AutoDocs.doc(ctx, d); } },
+  'auto.docApply': { mod: 'uploads', fn: function (ctx, d) { return AutoDocs.docApply(ctx, d); } },
+  'auto.importMap': { mod: 'uploads', perm: 'settings', fn: function (ctx, d) { return AutoDocs.importMap(ctx, d); } },
+  'auto.importRun': { mod: 'uploads', perm: 'settings', fn: function (ctx, d) { return AutoDocs.importRun(ctx, d); } }
 };
 
-var READ_ACTIONS = /^(auth\.|masters\.all$|stock\.(search|summary|units)$|sales\.(list|get|pending)$|purchase\.(list|get)$|reports\.|audit\.|review\.list$|locks\.list$|pdf\.|ledgers\.list$|expenses\.list$|accounts\.(book|pnl|partners)$|outstanding\.(list|party)$|repair\.(list|get)$|tally\.|custom\.list$|license\.|clients\.(list|profile)$|import\.template$|archive\.(status|search)$|profile\.get$|schemes\.(list|get|claims|claimGet|margin|tds|summary)$|finance\.(list|match)$|used\.list$|earn\.(rules|compute)$|income\.list$|b2b\.|partners\.(config|preview|list)$|inbox\.|push\.|home\.)/;
+var READ_ACTIONS = /^(auto\.(customer|rate|reminders|scan)$|auth\.|masters\.all$|stock\.(search|summary|units)$|sales\.(list|get|pending)$|purchase\.(list|get)$|reports\.|audit\.|review\.list$|locks\.list$|pdf\.|ledgers\.list$|expenses\.list$|accounts\.(book|pnl|partners)$|outstanding\.(list|party)$|repair\.(list|get)$|tally\.|custom\.list$|license\.|clients\.(list|profile)$|import\.template$|archive\.(status|search)$|profile\.get$|schemes\.(list|get|claims|claimGet|margin|tds|summary)$|finance\.(list|match)$|used\.list$|earn\.(rules|compute)$|income\.list$|b2b\.|partners\.(config|preview|list)$|inbox\.|push\.|home\.|smart\.(status|check)$)/;
 function isReadAction_(a) { return READ_ACTIONS.test(a); }
 
 // ---------- helpers ----------
@@ -1142,8 +1190,10 @@ var Settings = (function () {
     // look & feel (app)
     'theme_primary', 'theme_dark', 'theme_accent', 'theme_mode',
     // bill / PDF design
-    'pdf_primary', 'pdf_dark', 'pdf_show_logo', 'pdf_title_gst', 'pdf_title_retail', 'pdf_title_repair', 'pdf_terms', 'pdf_footer', 'pdf_thankyou', 'pdf_signature', 'pdf_show_bank', 'bank_name', 'bank_account', 'bank_ifsc', 'bank_branch', 'upi_id',
+    'pdf_primary', 'pdf_dark', 'pdf_show_logo', 'pdf_title_gst', 'pdf_title_retail', 'pdf_title_repair', 'pdf_terms', 'pdf_footer', 'pdf_thankyou', 'pdf_signature', 'pdf_show_bank', 'pdf_show_qr', 'bank_name', 'bank_account', 'bank_ifsc', 'bank_branch', 'upi_id',
     // master only
+    // automation
+    'tally_remind', 'dead_days', 'auto_wa_after_save',
     'app_base_url'];
   function save(ctx, p) {
     var changed = {};
@@ -1245,7 +1295,7 @@ var Masters = (function () {
   function key_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, ''); }
   function saveBrand(ctx, p, strict) {
     var name = String(p.name || '').trim();
-    if (!name) throw apiError_('Brand ka naam zaroori hai');
+    if (!name) throw apiError_('Brand ka name zaroori hai');
     var existing = Db.all('Brands').filter(function (b) { return key_(b.name) === key_(name) && String(b.id) !== String(p.id || ''); })[0];
     if (existing && (strict || p.id)) throw apiError_('Brand "' + existing.name + '" pehle se hai');
     if (existing && !p.id) return strip_(existing);
@@ -1267,7 +1317,7 @@ var Masters = (function () {
     if (!brand && p.brand_name) brand = saveBrand(ctx, { name: p.brand_name });
     if (!brand) throw apiError_('Brand chunein ya naya likhein');
     var model = String(p.model_name || '').trim();
-    if (!model) throw apiError_('Model ka naam zaroori hai');
+    if (!model) throw apiError_('Model ka name zaroori hai');
     var category = p.category || 'Phone';
     var itemType = p.item_type || (category === 'Phone' ? 'Serialized' : 'Quantity');
     var hsn = p.hsn || brand.default_hsn || '85171300';
@@ -1275,7 +1325,9 @@ var Masters = (function () {
     var item;
     if (p.id) {
       var before = Db.byId('Items', p.id);
-      item = Db.update('Items', p.id, { brand_id: brand.id, brand_name: brand.name, model_name: model, category: category, item_type: itemType, hsn: hsn, gst_rate: gst, tally_name: p.tally_name || (brand.name + ' ' + model) });
+      var patchI = { brand_id: brand.id, brand_name: brand.name, model_name: model, category: category, item_type: itemType, hsn: hsn, gst_rate: gst, tally_name: p.tally_name || (brand.name + ' ' + model) };
+      if ('model_no' in p) patchI.model_no = String(p.model_no || '').trim().slice(0, 40);
+      item = Db.update('Items', p.id, patchI);
       Audit.log(ctx.user, 'ALTER', 'Items', p.id, Audit.diff(before, item), ctx.device);
     } else {
       var dup = Db.all('Items').filter(function (i) { return i.brand_id === brand.id && key_(i.model_name) === key_(model) && active_(i); })[0];
@@ -1286,7 +1338,7 @@ var Masters = (function () {
       }
       if (dup) item = dup;
       else {
-        item = { id: Db.newId('IT'), brand_id: brand.id, brand_name: brand.name, model_name: model, category: category, item_type: itemType, hsn: hsn, gst_rate: gst, tally_name: p.tally_name || (brand.name + ' ' + model), active: true, created_at: nowIso_(), created_by: ctx.user.id };
+        item = { id: Db.newId('IT'), brand_id: brand.id, brand_name: brand.name, model_name: model, category: category, item_type: itemType, hsn: hsn, gst_rate: gst, tally_name: p.tally_name || (brand.name + ' ' + model), active: true, created_at: nowIso_(), created_by: ctx.user.id, model_no: String(p.model_no || '').trim().slice(0, 40) };
         Db.appendRows('Items', [item]);
         Audit.log(ctx.user, 'INSERT', 'Items', item.id, { name: brand.name + ' ' + model, hsn: hsn, gst: gst }, ctx.device);
         if (!p.hsn && category !== 'Phone') Review.add('HSN check', 'Items', item.id, '"' + brand.name + ' ' + model + '" (' + category + ') par HSN ' + hsn + ' auto laga', 'Category ke hisaab se HSN confirm karein');
@@ -1328,7 +1380,7 @@ var Masters = (function () {
 
   function saveParty(ctx, p, strict) {
     var name = String(p.name || '').trim();
-    if (!name) throw apiError_('Party ka naam zaroori hai');
+    if (!name) throw apiError_('Party ka name zaroori hai');
     var gstin = String(p.gstin || '').trim().toUpperCase();
     if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) throw apiError_('GSTIN format sahi nahi lag raha (15 akshar)');
     var state = p.state_code || (gstin ? gstin.slice(0, 2) : Db.setting('shop_state_code', '07'));
@@ -1679,10 +1731,10 @@ var Ledger = (function () {
    *  Kharche ka head wo bhi bana sakta hai jise kharcha likhne ka haq hai; bank / loan / partner / income ke liye accounts ka haq chahiye. */
   function quick(ctx, p) {
     var kind = ['Bank', 'Expense', 'Income', 'Loan', 'Capital'].indexOf(p.kind) >= 0 ? p.kind : 'Expense', name = String(p.name || '').trim();
-    if (!(Auth.can(ctx.user, 'accounts') || (kind === 'Expense' && Auth.can(ctx.user, 'expense')))) throw apiError_('Naya khaata banane ka haq nahi hai');
-    if (!name) throw apiError_('Naam zaroori hai');
+    if (!(Auth.can(ctx.user, 'accounts') || (kind === 'Expense' && Auth.can(ctx.user, 'expense')))) throw apiError_('Naya ledger banane ki permission nahi hai');
+    if (!name) throw apiError_('Name zaroori hai');
     var key = name.toLowerCase().replace(/\s+/g, ' '), had = byName(name) || Db.all('Ledgers').filter(function (l) { return String(l.name || '').trim().toLowerCase().replace(/\s+/g, ' ') === key; })[0];
-    if (had) throw apiError_('Khaata "' + had.name + '" pehle se hai');
+    if (had) throw apiError_('Ledger "' + had.name + '" pehle se hai');
     return save_(ctx, { name: name, kind: kind });
   }
   function save_(ctx, p) {
@@ -1700,9 +1752,9 @@ var Ledger = (function () {
       Audit.log(ctx.user, 'ALTER', 'Ledgers', p.id, Audit.diff(before, after), ctx.device);
       return Masters.strip(after);
     }
-    if (!p.name) throw apiError_('Naam zaroori hai');
+    if (!p.name) throw apiError_('Name zaroori hai');
     var nk_ = String(p.name).trim().toLowerCase().replace(/\s+/g, ' ');
-    if (byName(p.name) || Db.all('Ledgers').some(function (l) { return String(l.name || '').trim().toLowerCase().replace(/\s+/g, ' ') === nk_; })) throw apiError_('Yeh naam pehle se hai');
+    if (byName(p.name) || Db.all('Ledgers').some(function (l) { return String(l.name || '').trim().toLowerCase().replace(/\s+/g, ' ') === nk_; })) throw apiError_('Yeh name pehle se hai');
     var rec = ensure(p.name, kind, { tally_name: p.tally_name || p.name, tally_parent: p.tally_parent || GROUPS[kind], user_id: p.user_id || '', is_personal: !!p.is_personal, opening_balance: num_(p.opening_balance), opening_date: p.opening_date || today_() });
     if (num_(p.opening_balance)) {
       var creditSide = ['Loan', 'Capital', 'Creditor'].indexOf(kind) >= 0, ob = num_(p.opening_balance), obd = Ledger.ensure('Opening Balance Difference', 'Other');
@@ -1775,7 +1827,7 @@ var Accounts = (function () {
     var amount = round2_(p.amount); if (amount <= 0) throw apiError_('Amount daalein');
     var date = p.date || today_();
     var exp = p.ledger_id ? Ledger.get(p.ledger_id) : (p.category ? Ledger.ensure(p.category, 'Expense') : null);
-    if (!exp) throw apiError_('Kharcha kis cheez ka — head chunein');
+    if (!exp) throw apiError_('Expense kis cheez ka — head chunein');
     var from = p.paid_from_ledger_id ? Ledger.get(p.paid_from_ledger_id) : Ledger.byName('Cash in Hand');
     if (!from) throw apiError_('Kahan se diya — chunein');
     var no = Db.nextNumber('EXP');
@@ -2169,7 +2221,7 @@ var Sales = (function () {
     var creditGiven = round2_(payments.filter(function (x) { return x.kind === 'Credit'; }).reduce(function (a, x) { return a + x.amount; }, 0));
     var pending = round2_(netPayable - paid - creditGiven);
     if (pending > 0.5) {
-      if (!customer.party_id && !customer.mobile) throw apiError_('₹' + pending + ' baaki hai — Udhar ke liye customer ka naam/mobile zaroori hai');
+      if (!customer.party_id && !customer.mobile) throw apiError_('₹' + pending + ' baaki hai — Udhar ke liye customer ka name/mobile zaroori hai');
       var udhar = Db.all('PaymentModes').filter(function (m) { return m.kind === 'Credit'; })[0];
       payments.push({ id: Db.newId('PAY'), ref_type: 'Sale', ref_id: saleId, date: date, mode_id: udhar ? udhar.id : '', mode_name: udhar ? udhar.name : 'Udhar', kind: 'Credit', amount: pending, party_id: customer.party_id, ref_no: '', status: 'Pending', received_at: '', notes: 'auto', created_at: nowIso_(), created_by: ctx.user.id });
       creditGiven += pending; pending = 0;
@@ -2201,12 +2253,36 @@ var Sales = (function () {
     } finally { Journal.release(); }
     Audit.log(ctx.user, 'INSERT', 'Sales', saleId, { bill_no: billNo, total: total, customer: customer.name, items: lines.length, payments: payments.map(function (x) { return x.mode_name + ' ' + x.amount; }) }, ctx.device, 1);
 
+    try { device(lines, sale); } catch (eDev) { console.error('device: ' + eDev); }
+
     // ---- PDF + email (never fails the sale) ----
     var pdfUrl = '';
     // PDF on save costs 3–6 seconds per bill; by default the bill prints from the browser and the PDF is made only when asked for (pdf.link)
     if (p.pdf === true || Pdf.auto()) { try { pdfUrl = Pdf.generateSale(sale, lines, payments, exchange); if (pdfUrl) Db.update('Sales', saleId, { pdf_url: pdfUrl }); sale.pdf_url = pdfUrl; } catch (e) { console.error('PDF failed: ' + e); } }
 
     return { sale: sale, lines: lines, payments: payments, exchange: exchange, pdf_url: pdfUrl };
+  }
+
+  /**
+   * Bill par "Device Identification" ke liye: har phone wali line par device (IMEI 1/2, serial, model code, RAM, storage, rang)
+   * aur sale par party ka pata jodta hai. Ye sheet mein nahi likhe jaate, sirf bill dikhane ke liye hain. Dobara bulane par kuch nahi karta.
+   */
+  function device(lines, sale, force) {
+    var need = (lines || []).filter(function (l) { return l.unit_id && (force || !l.device); });
+    if (need.length) {
+      var units = Db.index('StockUnits', 'id'), variants = Db.index('Variants', 'id'), items = Db.index('Items', 'id');
+      need.forEach(function (l) {
+        var u = units[l.unit_id]; if (!u) return;
+        var v = variants[u.variant_id] || {}, it = items[v.item_id] || {};
+        l.device = { brand: it.brand_name || '', model: it.model_name || '', model_no: String(it.model_no || ''), ram: String(v.ram || ''), storage: String(v.storage || ''), colour: v.colour || '', category: it.category || 'Phone', imei1: String(u.imei1 || ''), imei2: String(u.imei2 || ''), serial: String(u.serial || ''), condition: u.condition === 'Old' ? 'Old' : 'New' };
+      });
+    }
+    if (sale && (force || sale.cust_address === undefined)) {
+      var pr = sale.party_id ? Db.byId('Parties', sale.party_id) : null, ex = {};
+      try { ex = JSON.parse((pr && pr.extra_json) || '{}') || {}; } catch (e) { ex = {}; }
+      sale.cust_address = pr ? String(pr.address || '') : ''; sale.cust_contact = String(ex.contact || '');
+    }
+    return lines;
   }
 
   function resolveCustomer_(ctx, c) {
@@ -2320,7 +2396,9 @@ var Sales = (function () {
   function get(ctx, p) {
     var sale = Db.byId('Sales', p.id) || Db.findOne('Sales', 'bill_no', p.bill_no);
     if (!sale) { var arc = Archive.fetchDoc('Sales', p.id); if (arc) { arc.history = []; arc.locked = true; return arc; } throw apiError_('Bill nahi mila', 404); }
-    return { sale: Masters.strip(sale), lines: Db.where('SaleLines', function (l) { return l.sale_id === sale.id; }).map(Masters.strip), payments: Db.where('Payments', function (x) { return x.ref_type === 'Sale' && x.ref_id === sale.id && x.status !== 'Void'; }).map(Masters.strip), history: Audit.history(ctx, { table: 'Sales', record_id: sale.id, limit: 50 }), locked: Locks.isSaleLocked(sale.date) };
+    var sOut = Masters.strip(sale), lOut = Db.where('SaleLines', function (l) { return l.sale_id === sale.id; }).map(Masters.strip);
+    try { device(lOut, sOut); } catch (eDev) { }
+    return { sale: sOut, lines: lOut, payments: Db.where('Payments', function (x) { return x.ref_type === 'Sale' && x.ref_id === sale.id && x.status !== 'Void'; }).map(Masters.strip), history: Audit.history(ctx, { table: 'Sales', record_id: sale.id, limit: 50 }), locked: Locks.isSaleLocked(sale.date) };
   }
   function list(ctx, p) {
     var from = p.from || today_().slice(0, 8) + '01', to = p.to || today_();
@@ -2442,7 +2520,7 @@ var Sales = (function () {
     return { rows: rows, total: round2_(rows.reduce(function (a, r) { return a + r.amount; }, 0)), byMode: byMode };
   }
 
-  return { create: create, get: get, list: list, update: update, cancel: cancel, markReceived: markReceived, pending: pending, returnBill: returnBill };
+  return { device: device, create: create, get: get, list: list, update: update, cancel: cancel, markReceived: markReceived, pending: pending, returnBill: returnBill };
 })();
 
 /** Summary_Daily — precomputed numbers for the dashboard (never scan raw tables for the home screen). */
@@ -2479,7 +2557,7 @@ var Summary = (function () {
 
 // ===== Purchase.gs =====
 /**
- * Purchase — "Maal Aaya".
+ * Purchase — "Purchase".
  * Two layers per bill:
  *   BILL lines    = what the supplier's invoice says (HSN, qty, rate)  → GST / Tally identity
  *   RECEIPT lines = what actually arrived (original variant, qty, IMEIs) → stock identity
@@ -2505,7 +2583,7 @@ var Purchase = (function () {
     if (!billLines.length) throw apiError_('Bill ki kam se kam ek line chahiye');
 
     // ---- receipt layer ----
-    var receipts = [], units = [], qtyChanges = {}, moves = [], seenImei = {};
+    var receipts = [], units = [], qtyChanges = {}, moves = [], seenImei = {}, adopted = [];
     var requireImei = Db.setting('require_imei', 'true') === 'true';
     var existing = Db.all('StockUnits');
     (p.receipt_lines || []).forEach(function (r) {
@@ -2525,6 +2603,9 @@ var Purchase = (function () {
           if (i1.length !== 15) throw apiError_('IMEI 15 digit ka hota hai: ' + i1);
           if (seenImei[i1]) throw apiError_('IMEI do baar hai: ' + i1);
           seenImei[i1] = 1;
+          // ye IMEI "photo se bill" ne bina kharid ke chadhaya tha → naya unit nahi, usi par ye kharid jodo
+          var pend = Smart.pendingUnit(i1, existing);
+          if (pend) { adopted.push({ unit: pend, patch: { purchase_id: purId, purchase_line_id: rec.id, bill_item_name: bl.bill_item_name, bill_hsn: bl.hsn || it.hsn, bill_gst_rate: bl.gst_rate, landing_cost: k === imeis.length - 1 ? round2_(amount - perUnit * (qty - 1)) : perUnit, imei2: i2 || String(pend.imei2 || ''), serial: im.serial || String(pend.serial || '') } }); return; }
           var clash = existing.filter(function (u) { return String(u.imei1) === i1 && u.status === 'In Stock'; })[0];
           if (clash) throw apiError_('IMEI ' + i1 + ' pehle se stock mein hai');
           units.push({ id: Db.newId('SU'), variant_id: v.id, imei1: i1, imei2: i2, serial: im.serial || '', purchase_id: purId, purchase_line_id: rec.id, bill_item_name: bl.bill_item_name, bill_hsn: bl.hsn || it.hsn, bill_gst_rate: bl.gst_rate, landing_cost: k === imeis.length - 1 ? round2_(amount - perUnit * (qty - 1)) : perUnit, status: 'In Stock', condition: type === 'OldPhone' ? 'Old' : 'New', grade: im.grade || (type === 'OldPhone' ? (p.grade || 'B') : ''), in_date: p.entry_date || today_(), out_date: '', sale_id: '', notes: im.notes || '' });
@@ -2570,6 +2651,7 @@ var Purchase = (function () {
     Db.appendRows('PurchaseReceiptLines', receipts);
     units.forEach(function (u) { u.supplier_id = supplier.party_id || ''; });
     if (units.length) Db.appendRows('StockUnits', units);
+    adopted.forEach(function (a) { a.patch.supplier_id = supplier.party_id || ''; Smart.adopt(ctx, a.unit, a.patch); });
     Object.keys(qtyChanges).forEach(function (vid) { var c = qtyChanges[vid]; Stock.bumpQty_(vid, c.qty, c.amount, c.bill_item_name, c.bill_hsn); });
     if (moves.length) Db.appendRows('StockMoves', moves);
     if (payments.length) Db.appendRows('Payments', payments);
@@ -2581,7 +2663,7 @@ var Purchase = (function () {
     if (type === 'GST' && !supplier.gstin) Review.add('GST bill, supplier GSTIN nahi', 'Purchases', purId, 'GST purchase ' + purchase.pur_no + ' par supplier "' + supplier.name + '" ka GSTIN nahi hai', 'ITC ke liye GSTIN zaroori — party mein add karein');
     var mismatchNames = receipts.filter(function (r) { var bl = billLines.filter(function (b) { return b.id === r.bill_line_id; })[0]; return bl && bl.bill_item_name && bl.bill_item_name.toLowerCase().indexOf(r.variant_name.split(' ')[0].toLowerCase()) < 0; });
     if (mismatchNames.length) Audit.log(ctx.user, 'NOTE', 'Purchases', purId, { bill_vs_actual: mismatchNames.map(function (r) { return r.variant_name; }) }, ctx.device);
-    return { purchase: purchase, bill_lines: billLines, receipt_lines: receipts, units: units.length, payments: payments };
+    return { purchase: purchase, bill_lines: billLines, receipt_lines: receipts, units: units.length + adopted.length, adopted: adopted.length, payments: payments };
   }
 
   function postPurchaseJournal_(ctx, pu, payments, partyId) {
@@ -2608,7 +2690,7 @@ var Purchase = (function () {
       return { party_id: party.id, name: party.name, gstin: party.gstin, state_code: party.state_code };
     }
     var name = String(s.name || '').trim();
-    if (!name) throw apiError_(type === 'OldPhone' ? 'Customer ka naam likhein (purana phone kisse liya)' : 'Supplier ka naam likhein');
+    if (!name) throw apiError_(type === 'OldPhone' ? 'Customer ka name likhein (purana phone kisse liya)' : 'Supplier ka name likhein');
     var p = Masters.saveParty(ctx, { type: type === 'OldPhone' ? 'Customer' : 'Supplier', name: name, mobile: s.mobile, gstin: s.gstin, address: s.address, state_code: s.state_code });
     return { party_id: p.id, name: p.name, gstin: p.gstin, state_code: p.state_code };
   }
@@ -2713,7 +2795,7 @@ var Repair = (function () {
   function create(ctx, p) {
     Auth.require(ctx.user, 'sale');
     var cust = p.customer || {};
-    if (!cust.party_id && !(cust.name && cust.mobile)) throw apiError_('Customer ka naam aur mobile zaroori hai (phone wapas dene ke liye)');
+    if (!cust.party_id && !(cust.name && cust.mobile)) throw apiError_('Customer ka name aur mobile zaroori hai (phone wapas dene ke liye)');
     var party = cust.party_id ? Db.byId('Parties', cust.party_id) : Masters.saveParty(ctx, { type: 'Customer', name: cust.name, mobile: cust.mobile });
     var date = p.date || today_();
     var job = { id: Db.newId('RJ'), job_no: Db.nextNumber('JOB'), date: date, party_id: party.id, cust_name: party.name, cust_mobile: party.mobile, brand: p.brand || '', model: p.model || '', imei: String(p.imei || '').replace(/\D/g, ''), problem: p.problem || '', condition_json: JSON.stringify(p.condition || {}), accessories: p.accessories || 'Phone only', lock_info: p.lock_info || '', estimate: round2_(p.estimate), advance: 0, status: 'Received', technician: p.technician || ctx.user.name, promised_date: p.promised_date || '', delivered_on: '', warranty_days: num_(p.warranty_days) || num_(Db.setting('repair_warranty_days', '30')), sale_id: '', notes: p.notes || '', extra_json: p.extra ? JSON.stringify(p.extra) : '', created_at: nowIso_(), created_by: ctx.user.id, updated_at: nowIso_(), updated_by: ctx.user.id, version: 1 };
@@ -2890,10 +2972,10 @@ var Schemes = (function () {
 
   // ---------------- schemes ----------------
   function save(ctx, p) {
-    var name = String(p.name || '').trim(); if (!name) throw apiError_('Scheme ka naam likhein');
+    var name = String(p.name || '').trim(); if (!name) throw apiError_('Scheme ka name likhein');
     var type = TYPES[p.type] ? p.type : 'sellout';
     var direction = p.direction === 'give' ? 'give' : 'receive';
-    if (type !== 'manual' && !p.from_date) throw apiError_('Kab se? (tareekh)');
+    if (type !== 'manual' && !p.from_date) throw apiError_('Kab se? (date)');
     var party = p.party_id ? Db.byId('Parties', p.party_id) : null;
     if (!party && p.party_name) party = Db.byId('Parties', Masters.saveParty(ctx, { name: p.party_name, type: direction === 'give' ? 'Customer' : 'Supplier' }).id);
     if (direction === 'receive' && !party) throw apiError_('Scheme kaun de raha hai? Brand / distributor chunein');
@@ -2947,7 +3029,7 @@ var Schemes = (function () {
       var r2 = payout_(s, ev); live.expected = r2.expected; live.count = r2.count; live.base_value = r2.base_value;
     }
     if (!ev.length) throw apiError_('Is scheme mein abhi koi naya phone nahi bana jiska claim ho');
-    if (!(live.expected > 0) && !p.force) throw apiError_('Abhi tak slab / target poora nahi hua — claim ki rakam ₹0 hai');
+    if (!(live.expected > 0) && !p.force) throw apiError_('Abhi tak slab / target poora nahi hua — claim ki amount ₹0 hai');
     var partyId = s.direction === 'give' ? (s.party_id || p.party_id) : s.party_id, party = Db.byId('Parties', partyId) || {};
     var id = Db.newId('CL'), no = Db.nextNumber('CLM');
     var rec = { id: id, claim_no: no, scheme_id: s.id, scheme_name: s.name, direction: s.direction, party_id: partyId, party_name: party.name || s.party_name, date: p.date || today_(), units: ev.length, base_value: live.base_value, expected: live.expected, received: 0, tds: 0, status: 'Claimed', settle_mode: '', cn_no: '', cn_date: '', gst_amount: 0, doc_id: '', reason: '', notes: p.notes || '', created_at: nowIso_(), created_by: ctx.user.id, updated_at: nowIso_() };
@@ -2958,7 +3040,7 @@ var Schemes = (function () {
   }
   /** A claim that has no scheme behind it (a one-off incentive, a gift voucher, a display payout…). */
   function manualClaim(ctx, p) {
-    var amount = round2_(p.amount); if (!(amount > 0)) throw apiError_('Rakam likhein');
+    var amount = round2_(p.amount); if (!(amount > 0)) throw apiError_('Amount likhein');
     var party = p.party_id ? Db.byId('Parties', p.party_id) : null;
     if (!party && p.party_name) party = Db.byId('Parties', Masters.saveParty(ctx, { name: p.party_name, type: 'Supplier' }).id);
     if (!party) throw apiError_('Kisse aana hai? Party chunein');
@@ -2995,8 +3077,8 @@ var Schemes = (function () {
   function receive(ctx, p) {
     var c = Db.byId('SchemeClaims', p.claim_id); if (!c) throw apiError_('Claim nahi mila', 404);
     if (c.status === 'Received' || c.status === 'Rejected' || c.status === 'Cancelled') throw apiError_('Ye claim band ho chuka hai');
-    var gross = round2_(p.amount), tds = round2_(p.tds || 0); if (!(gross > 0)) throw apiError_('Kitna aaya? Rakam likhein');
-    if (tds < 0 || tds >= gross) throw apiError_('TDS ki rakam galat hai');
+    var gross = round2_(p.amount), tds = round2_(p.tds || 0); if (!(gross > 0)) throw apiError_('Kitna aaya? Amount likhein');
+    if (tds < 0 || tds >= gross) throw apiError_('TDS ki amount galat hai');
     var date = p.date || today_(), mode = p.settle_mode === 'bank' ? 'bank' : 'credit_note', give = c.direction === 'give', gst = !!p.gst_applicable, net = round2_(gross - tds);
     var incomeL = Ledger.ensure('Scheme & Incentive Income', 'Income'), passL = Ledger.ensure('Scheme Passed On', 'Expense');
     var docId = '', gstAmt = 0, why = c.scheme_name + ' (' + c.claim_no + ')';
@@ -3045,7 +3127,7 @@ var Schemes = (function () {
   /** { party_id, brand_id, date, lines:[{variant_id, drop}], update_price } → scheme (type price_drop) + the claim, in one go. */
   function priceDrop(ctx, p) {
     var lines = (p.lines || []).filter(function (l) { return l.variant_id && num_(l.drop) > 0; });
-    if (!lines.length) throw apiError_('Kis model par kitna daam gira? Kam se kam ek line bharein');
+    if (!lines.length) throw apiError_('Kis model par kitna rate gira? Kam se kam ek line bharein');
     var date = String(p.date || today_()).slice(0, 10), pv = {};
     lines.forEach(function (l) { pv[l.variant_id] = round2_(l.drop); });
     var first = Db.byId('Variants', lines[0].variant_id), it = first ? Db.byId('Items', first.item_id) : {};
@@ -3181,7 +3263,7 @@ var Finance = (function () {
       var due = d.status === 'Short' ? num_(d.short_amount) : num_(d.da_amount);
       var charge = d.status === 'Short' ? 0 : Math.max(0, Math.min(num_(d.dbd_amount), round2_(due - amt)));
       var shortAmt = round2_(Math.max(0, due - amt - charge));
-      if (amt > due) throw apiError_((d.do_no || d.bill_no) + ': ₹' + amt + ' aaya par baaki sirf ₹' + due + ' tha — rakam jaanch lein');
+      if (amt > due) throw apiError_((d.do_no || d.bill_no) + ': ₹' + amt + ' aaya par baaki sirf ₹' + due + ' tha — amount jaanch lein');
       var entries = [{ ledger: bank, dr: amt }, { ledger: fin, cr: round2_(amt + charge) }];
       if (charge) entries.push({ ledger: Ledger.ensure('Finance Charges', 'Expense'), dr: charge });
       Journal.post(ctx, 'DAReceived', d.payment_id + (d.status === 'Short' ? ':2' : ''), d.bill_no, date, entries, 'Finance payment ' + d.financier + ' · ' + d.bill_no + (d.do_no ? ' · DO ' + d.do_no : '') + (x.utr ? ' · UTR ' + x.utr : ''));
@@ -3219,7 +3301,7 @@ var Finance = (function () {
   }
   /** Dealer payout / incentive paid by the financier. { mode_id (financier), amount, tds, date, bank_ledger_id, notes } */
   function payout(ctx, p) {
-    var amt = round2_(p.amount), tds = round2_(p.tds || 0); if (!(amt > 0)) throw apiError_('Rakam likhein');
+    var amt = round2_(p.amount), tds = round2_(p.tds || 0); if (!(amt > 0)) throw apiError_('Amount likhein');
     var bank = p.bank_ledger_id ? Ledger.get(p.bank_ledger_id) : Ledger.byName('Bank A/c'), mode = Db.byId('PaymentModes', p.mode_id) || {};
     var id = Db.newId('FP'), date = p.date || today_();
     var entries = [{ ledger: bank, dr: round2_(amt - tds) }, { ledger: Ledger.ensure('Finance Payout Income', 'Income'), cr: amt }];
@@ -3307,7 +3389,7 @@ var Earn = (function () {
   // ---------------- incentive rules ----------------
   function rules() { return Db.all('IncentiveRules').filter(function (r) { return String(r.active) !== 'false'; }).map(strip_); }
   function saveRule(ctx, p) {
-    var name = String(p.name || '').trim(); if (!name) throw apiError_('Niyam ka naam likhein');
+    var name = String(p.name || '').trim(); if (!name) throw apiError_('Niyam ka name likhein');
     var basis = ['per_unit', 'pct_sale', 'pct_margin'].indexOf(p.basis) >= 0 ? p.basis : 'per_unit';
     if (!(num_(p.amount) > 0) && p.active !== false) throw apiError_(basis === 'per_unit' ? 'Har phone par kitna? (₹)' : 'Kitna % ?');
     var rec = { name: name, basis: basis, amount: num_(p.amount), brand_id: p.brand_id || '', category: p.category || '', min_price: num_(p.min_price) || '', max_price: num_(p.max_price) || '', salesperson: String(p.salesperson || '').trim(), from_date: p.from_date || '', to_date: p.to_date || '', active: p.active !== false && String(p.active) !== 'false' };
@@ -3354,7 +3436,7 @@ var Earn = (function () {
   }
   /** Pay a salesman his incentive for a period → an expense "Staff Incentive". */
   function pay(ctx, p) {
-    var amt = round2_(p.amount); if (!(amt > 0)) throw apiError_('Rakam likhein');
+    var amt = round2_(p.amount); if (!(amt > 0)) throw apiError_('Amount likhein');
     if (!String(p.salesperson || '').trim()) throw apiError_('Kisko? Salesman chunein');
     var exp = Accounts.addExpense(ctx, { date: p.date || today_(), category: 'Staff Incentive', amount: amt, paid_from: p.paid_from || 'Cash', paid_from_ledger_id: p.paid_from_ledger_id || '', notes: 'Incentive ' + p.salesperson + ' · ' + p.from + ' se ' + p.to });
     var rec = { id: Db.newId('IP'), date: p.date || today_(), from_date: p.from, to_date: p.to, salesperson: p.salesperson, computed: round2_(p.computed || 0), paid: amt, expense_id: (exp.expense || exp).id || '', notes: p.notes || '', created_at: nowIso_(), created_by: ctx.user.id };
@@ -3364,8 +3446,8 @@ var Earn = (function () {
 
   // ---------------- other income ----------------
   function addIncome(ctx, p) {
-    var amt = round2_(p.amount); if (!(amt > 0)) throw apiError_('Kitni kamai? Rakam likhein');
-    var provider = String(p.provider || '').trim(); if (!provider) throw apiError_('Kisse milni hai? (company ka naam)');
+    var amt = round2_(p.amount); if (!(amt > 0)) throw apiError_('Kitni kamai? Amount likhein');
+    var provider = String(p.provider || '').trim(); if (!provider) throw apiError_('Kisse milni hai? (company ka name)');
     var type = TYPES.indexOf(p.type) >= 0 ? p.type : 'Other', date = p.date || today_(), id = Db.newId('EN');
     var provL = Ledger.ensure(provider, 'Debtor'), incL = Ledger.ensure('Commission Income', 'Income'), got = !!p.received_now, mode = got ? (Db.byId('PaymentModes', p.mode_id) || Db.all('PaymentModes').filter(function (m) { return m.kind === 'Cash'; })[0]) : null;
     Journal.post(ctx, 'Earning', id, p.ref_no || '', date, [{ ledger: got ? Ledger.forMode(mode) : provL, dr: amt }, { ledger: incL, cr: amt }], type + ' · ' + provider + (p.ref_no ? ' · ' + p.ref_no : ''));
@@ -3380,7 +3462,7 @@ var Earn = (function () {
     if (!rows.length) throw apiError_('Koi pending entry nahi chuni');
     var mode = Db.byId('PaymentModes', p.mode_id) || Db.all('PaymentModes').filter(function (m) { return m.kind === 'Bank'; })[0];
     var total = rows.reduce(function (a, e) { return a + num_(e.amount); }, 0), tds = round2_(p.tds || 0), date = p.date || today_();
-    if (tds >= total) throw apiError_('TDS ki rakam galat hai');
+    if (tds >= total) throw apiError_('TDS ki amount galat hai');
     var byL = {}; rows.forEach(function (e) { byL[e.ledger_id] = round2_((byL[e.ledger_id] || 0) + num_(e.amount)); });
     var entries = [{ ledger: Ledger.forMode(mode), dr: round2_(total - tds) }];
     if (tds > 0) entries.push({ ledger: Ledger.ensure('TDS Receivable', 'Asset'), dr: tds });
@@ -3436,10 +3518,10 @@ var B2b = (function () {
     var party = Db.byId('Parties', partyId); if (!party || !(num_(party.credit_limit) > 0)) return;
     var owed = owed_(partyId), limit = num_(party.credit_limit);
     if (owed + newCredit <= limit) return;
-    var msg = party.name + ' ki udhaar seema ₹' + limit + ' hai. Pehle se baaki ₹' + owed + ', is bill ke baad ₹' + round2_(owed + newCredit) + ' ho jaayega';
+    var msg = party.name + ' ki udhaar limit ₹' + limit + ' hai. Pehle se baaki ₹' + owed + ', is bill ke baad ₹' + round2_(owed + newCredit) + ' ho jaayega';
     if (Db.setting('credit_limit_block', 'true') !== 'true') return;
-    if (override && Auth.can(ctx.user, 'edit_all')) { Audit.log(ctx.user, 'ALTER', 'Parties', partyId, { credit_limit_override: { owed: owed, new_credit: newCredit, limit: limit } }, ctx.device); Notify.add({ role: 'owner', title: 'Udhaar seema paar', body: msg, link: '#/dealers', kind: 'credit' }); return; }
-    var e = apiError_(msg + (Auth.can(ctx.user, 'edit_all') ? ' — phir bhi banana ho to "seema paar karke banao" chunein' : ' — maalik se baat karein'), 422); e.credit_limit = true; throw e;
+    if (override && Auth.can(ctx.user, 'edit_all')) { Audit.log(ctx.user, 'ALTER', 'Parties', partyId, { credit_limit_override: { owed: owed, new_credit: newCredit, limit: limit } }, ctx.device); Notify.add({ role: 'owner', title: 'Udhaar limit paar', body: msg, link: '#/dealers', kind: 'credit' }); return; }
+    var e = apiError_(msg + (Auth.can(ctx.user, 'edit_all') ? ' — phir bhi banana ho to "limit paar karke banao" chunein' : ' — owner se baat karein'), 422); e.credit_limit = true; throw e;
   }
   /** Dealer-wise receivable with overdue by each dealer's own credit days. */
   function dealers(ctx, p) {
@@ -3464,7 +3546,7 @@ var B2b = (function () {
 /**
  * Partners — munafe ka batwara (profit sharing between partners).
  * Three parts, each can be switched on / off:
- *   1) Batwara by hissa %      → the module itself (Suvidha ▸ "Partner ka munafa batwara")
+ *   1) Batwara by hissa %      → the module itself (Suvidha ▸ "Partner ka profit batwara")
  *   2) Poonji par byaaj        → setting partner_interest ('true' | 'false'), rate partner_interest_pct (% a year)
  *   3) Partner ki salary       → setting partner_salary  ('true' | 'false'), monthly amount per partner
  * How it is worked out for a period:
@@ -3518,7 +3600,7 @@ var Partners = (function () {
   /** { partners:[{ledger_id, share_pct, salary_monthly}], interest_on, salary_on, interest_pct } */
   function saveConfig(ctx, p) {
     var list = p.partners || [], tot = 0;
-    list.forEach(function (x) { var l = Ledger.get(x.ledger_id); if (!l || l.kind !== 'Capital') throw apiError_('Partner ka khaata nahi mila'); if (num_(x.share_pct) < 0 || num_(x.salary_monthly) < 0) throw apiError_('Hissa aur salary minus mein nahi ho sakte'); tot += num_(x.share_pct); });
+    list.forEach(function (x) { var l = Ledger.get(x.ledger_id); if (!l || l.kind !== 'Capital') throw apiError_('Partner ka ledger nahi mila'); if (num_(x.share_pct) < 0 || num_(x.salary_monthly) < 0) throw apiError_('Hissa aur salary minus mein nahi ho sakte'); tot += num_(x.share_pct); });
     if (list.length && Math.abs(tot - 100) > 0.01) throw apiError_('Sab partner ka hissa milakar 100% hona chahiye. Abhi ' + round2_(tot) + '% hai');
     list.forEach(function (x) { Db.upsertBy('PartnerShare', 'ledger_id', { ledger_id: x.ledger_id, share_pct: num_(x.share_pct), salary_monthly: num_(x.salary_monthly), updated_at: nowIso_() }); });
     var set = function (k, v) { Db.upsertBy('Settings', 'key', { key: k, value: v, updated_at: nowIso_() }); };
@@ -3532,7 +3614,7 @@ var Partners = (function () {
   /** { from, to } → the working, nothing is saved. */
   function preview(ctx, p) {
     var from = day_(p.from) || today_().slice(0, 8) + '01', to = day_(p.to) || today_();
-    if (from > to) throw apiError_('Tareekh ulti hai (kab se, kab tak)');
+    if (from > to) throw apiError_('Date ulti hai (kab se, kab tak)');
     var st = settings_(), cfg = cfgMap_(), months = months_(from, to);
     var pl = Accounts.pnl({ user: { role: 'super_admin' } }, { from: from, to: to });
     var rows = Ledger.byKind('Capital').map(function (l) {
@@ -3546,7 +3628,7 @@ var Partners = (function () {
     if (big && Math.abs(shareTot - 100) < 0.01) big.share = round2_(big.share + (divisible - given));      // paise ka fark sabse bade hissedaar ko
     rows.forEach(function (r) { r.total = round2_(r.interest + r.salary + r.share); });
     var warn = [];
-    if (!rows.length) warn.push('Abhi koi partner ka khaata nahi bana. Accounts > Naya account > Partner capital se banayein');
+    if (!rows.length) warn.push('Abhi koi partner ka ledger nahi bana. Accounts > Naya account > Partner capital se banayein');
     else if (Math.abs(shareTot - 100) > 0.01) warn.push('Sab partner ka hissa milakar 100% nahi hai (abhi ' + round2_(shareTot) + '%). Pehle hissa set karein');
     if (divisible < 0 && pl.net_profit > 0) warn.push('Salary aur byaaj milakar munafe se zyada hain. Bacha hua ghaata hissa ke hisaab se partner mein bat jaayega');
     if (pl.net_profit < 0) warn.push('Is dauraan ghaata hai. Ghaata hissa ke hisaab se har partner ki poonji se ghatega');
@@ -3557,11 +3639,11 @@ var Partners = (function () {
   /** { from, to, date, notes } → books the split into the partners' capital accounts. */
   function distribute(ctx, p) {
     var v = preview(ctx, p);
-    if (!v.rows.length) throw apiError_('Koi partner ka khaata nahi hai');
+    if (!v.rows.length) throw apiError_('Koi partner ka ledger nahi hai');
     if (Math.abs(v.share_total - 100) > 0.01) throw apiError_('Sab partner ka hissa milakar 100% hona chahiye. Abhi ' + v.share_total + '% hai');
-    if (v.already) throw apiError_('Is dauraan ka batwara pehle ho chuka hai (' + v.already.from + ' se ' + v.already.to + '). Pehle use hatayein, ya alag tareekh chunein');
+    if (v.already) throw apiError_('Is dauraan ka batwara pehle ho chuka hai (' + v.already.from + ' se ' + v.already.to + '). Pehle use hatayein, ya alag date chunein');
     var total = round2_(v.rows.reduce(function (a, r) { return a + r.total; }, 0));
-    if (Math.abs(total) < 0.01 && !v.rows.some(function (r) { return Math.abs(r.total) > 0.01; })) throw apiError_('Baantne ko kuch nahi hai (munafa ₹0)');
+    if (Math.abs(total) < 0.01 && !v.rows.some(function (r) { return Math.abs(r.total) > 0.01; })) throw apiError_('Baantne ko kuch nahi hai (profit ₹0)');
     var id = Db.newId('PD'), date = day_(p.date) || v.to;
     var appr = Ledger.ensure(APPROP, 'Appropriation', { group: 'Capital Account', tally_parent: 'Capital Account' }), entries = [];
     v.rows.forEach(function (r) { if (r.total > 0) entries.push({ ledger: Ledger.get(r.ledger_id), cr: r.total }); else if (r.total < 0) entries.push({ ledger: Ledger.get(r.ledger_id), dr: -r.total }); });
@@ -3570,7 +3652,7 @@ var Partners = (function () {
     var rec = { id: id, date: date, from_date: v.from, to_date: v.to, net_profit: v.net_profit, interest_total: v.interest_total, salary_total: v.salary_total, divisible: v.divisible, rows_json: JSON.stringify(v.rows), status: 'Done', notes: p.notes || '', created_at: nowIso_(), created_by: ctx.user.id };
     Db.appendRows('ProfitShares', [rec]);
     Audit.log(ctx.user, 'INSERT', 'ProfitShares', id, { from: v.from, to: v.to, net_profit: v.net_profit, total: total }, ctx.device);
-    try { Notify.add({ role: 'owner', title: 'Munafe ka batwara ho gaya', body: v.from + ' se ' + v.to + ' · munafa ₹' + v.net_profit + ' · ' + v.rows.map(function (r) { return r.name + ' ₹' + r.total; }).join(', '), link: '#/partners', kind: 'partner' }); } catch (e) { }
+    try { Notify.add({ role: 'owner', title: 'Munafe ka batwara ho gaya', body: v.from + ' se ' + v.to + ' · profit ₹' + v.net_profit + ' · ' + v.rows.map(function (r) { return r.name + ' ₹' + r.total; }).join(', '), link: '#/partners', kind: 'partner' }); } catch (e) { }
     return view_(rec);
   }
   function view_(r) { var o = strip_(r); try { o.rows = JSON.parse(r.rows_json || '[]'); } catch (e) { o.rows = []; } delete o.rows_json; return o; }
@@ -3758,6 +3840,1758 @@ var Notify = (function () {
   /** Keep the inbox small: 60 days. */
   function prune() { var cut = Utilities.formatDate(new Date(Date.now() - 60 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss"); var dead = Db.all('Inbox').filter(function (n) { return String(n.ts) < cut; }).map(function (n) { return n._row; }); if (dead.length) Db.deleteRows('Inbox', dead); }
   return { add: add, inbox: inbox, markRead: markRead, evening: evening, prune: prune };
+})();
+
+
+// ===== Memory.gs =====
+/**
+ * Memory — "AI ek baar, phir software khud".
+ * Do jagah:
+ *   Memory        (dukaan ki apni sheet)  : us dukaan ne jo seekha. Kisi aur dukaan ko kabhi nahi dikhta.
+ *   SharedMemory  (master sheet)          : SIRF product ki jaankari (dabbe ka barcode → model, IMEI ke 8 ank → model).
+ *                                           Na customer, na rate, na supplier. Do alag bill mein wahi nikle tab hi doosri dukaan ko milta hai.
+ * Tez rehne ke liye: padhte waqt koi write nahi hota. Ginti aur "kitni baar kaam aaya" sirf Save ke saath likhe jaate hain.
+ *
+ * kind:  ean (dabbe ka barcode) · tac (IMEI ke pehle 8 ank) · word (dukaan ke shabd) · supitem (supplier ke bill ka naam → hamara item)
+ *        exp (kharche ka shabd → head) · bank (statement ki line → party / head) · cols (file ke column) · ask (sawaal → report)
+ */
+var Memory = (function () {
+  var SHARED = { ean: 1, tac: 1 };
+  var SHARED_FIELDS = ['brand', 'model', 'model_no', 'ram', 'storage', 'colour'];
+  var NAMES = { ean: 'Dabbe ka barcode', tac: 'IMEI ke 8 ank', word: 'Shop ke shabd', supitem: 'Supplier ke bill ka name', exp: 'Expense ke shabd', bank: 'Bank ki line', cols: 'File ke column', ask: 'Sawaal' };
+  var used_ = {}, sharedMemo_ = null;
+  function norm(s) { return String(s === undefined || s === null ? '' : s).toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, ' ').trim(); }
+  function k_(s) { return norm(s).replace(/ /g, ''); }
+  function on() { return Profile.on('memory'); }
+  function sharedOn() { return on() && Profile.on('shared_memory'); }
+  function rows_() { try { return Db.all('Memory'); } catch (e) { return []; } }
+  function parse_(r) { try { return JSON.parse(r.value_json || '{}'); } catch (e) { return {}; } }
+  function row_(kind, key) { key = String(key); return rows_().filter(function (r) { return r.kind === kind && String(r.key) === key; })[0] || null; }
+
+  // ---- saanjhi yaad (master) : ek request mein ek hi baar padhi jaati hai, aur Db ke cache se aati hai ----
+  function shared_() {
+    if (sharedMemo_) return sharedMemo_;
+    var m = {};
+    try { Db.withSpreadsheet(Tenant.master(), function () { Db.all('SharedMemory').forEach(function (r) { m[r.kind + '|' + r.key] = r; }); }); } catch (e) { }
+    sharedMemo_ = m; return m;
+  }
+  /** → { value, from: 'shop' | 'shared', id } ya null. Padhne par kuch likha nahi jaata. */
+  function find(kind, key) {
+    if (!on() || !key) return null;
+    var r = row_(kind, key);
+    if (r) { used_[r.id] = (used_[r.id] || 0) + 1; return { value: parse_(r), from: 'shop', id: r.id }; }
+    if (SHARED[kind] && sharedOn()) {
+      var s = shared_()[kind + '|' + key];
+      if (s && num_(s.count) >= 2 && num_(s.bad) < num_(s.count)) return { value: parse_(s), from: 'shared', id: s.id };
+    }
+    return null;
+  }
+  function get(kind, key) { var f = find(kind, key); return f ? f.value : null; }
+  /** Save ke baad hi bulana. Dukaan ki yaad turant; product ki jaankari (ean / tac) saanjhi yaad mein bhi. */
+  function learn(kind, key, value, source) {
+    if (!on() || !key || !value) return;
+    key = String(key).slice(0, 200);
+    try {
+      var r = row_(kind, key), js = JSON.stringify(value);
+      if (r) { if (r.value_json !== js) Db.update('Memory', r.id, { value_json: js, source: source || r.source, last_used: nowIso_() }); }
+      else Db.appendRows('Memory', [{ id: Db.newId('ME'), kind: kind, key: key, value_json: js, hits: 0, source: source || '', created_at: nowIso_(), last_used: '' }]);
+    } catch (e) { console.error('memory.learn: ' + e); }
+    if (SHARED[kind] && sharedOn()) share_(kind, key, value);
+  }
+  function share_(kind, key, value) {
+    var v = {}; SHARED_FIELDS.forEach(function (f) { if (value[f]) v[f] = String(value[f]).slice(0, 60); });
+    if (!v.brand || !v.model) return;
+    var js = JSON.stringify(v), shop = Tenant.current().code || 'master';
+    try {
+      Db.withSpreadsheet(Tenant.master(), function () {
+        var r = Db.all('SharedMemory').filter(function (x) { return x.kind === kind && String(x.key) === key; })[0];
+        if (!r) { Db.appendRows('SharedMemory', [{ id: Db.newId('SM'), kind: kind, key: key, value_json: js, count: 1, shops: shop, hits: 0, bad: 0, updated_at: nowIso_() }]); return; }
+        if (r.value_json === js) { var shops = String(r.shops || '').split(',').filter(Boolean); if (shops.indexOf(shop) < 0) shops.push(shop); Db.update('SharedMemory', r.id, { count: num_(r.count) + 1, shops: shops.slice(-20).join(','), updated_at: nowIso_() }); }
+        else if (num_(r.bad) + 1 >= num_(r.count)) Db.update('SharedMemory', r.id, { value_json: js, count: 1, bad: 0, shops: shop, updated_at: nowIso_() });   // purani galat thi → nayi se badlo
+        else Db.update('SharedMemory', r.id, { bad: num_(r.bad) + 1, updated_at: nowIso_() });
+      });
+      sharedMemo_ = null;
+    } catch (e) { console.error('memory.share: ' + e); }
+  }
+  function forget(kind, key) { var r = row_(kind, key); if (r) Db.deleteRows('Memory', [r._row]); }
+  /** Save ke saath: jo yaad is request mein kaam aayi uski ginti + is entry ka raasta (rule / memory / ai). Ek hi baar likhta hai. */
+  function flush(via) {
+    try {
+      var ids = Object.keys(used_);
+      if (ids.length) { var by = Db.index('Memory', 'id'), now = nowIso_(); Db.updateMany('Memory', ids.filter(function (id) { return by[id]; }).map(function (id) { return { id: id, patch: { hits: num_(by[id].hits) + used_[id], last_used: now } }; })); }
+      used_ = {};
+      if (via) { var k = 'smart_' + via + '_' + today_().slice(0, 7); Db.upsertBy('Settings', 'key', { key: k, value: num_(Db.setting(k, 0)) + 1, updated_at: nowIso_() }); }
+    } catch (e) { console.error('memory.flush: ' + e); }
+  }
+  function usage(month) {
+    month = month || today_().slice(0, 7);
+    var g = function (n) { return num_(Db.setting('smart_' + n + '_' + month, 0)); };
+    return { month: month, rule: g('rule'), memory: g('memory'), ai: g('ai'), ai_calls: num_(Db.setting('smart_used_' + month, 0)) };
+  }
+  function list(ctx) {
+    var rows = rows_().map(function (r) { var v = parse_(r); return { id: r.id, kind: r.kind, kind_name: NAMES[r.kind] || r.kind, key: r.key, text: describe_(r.kind, v), hits: num_(r.hits), source: r.source, shared: !!SHARED[r.kind], last_used: r.last_used }; });
+    rows.sort(function (a, b) { return b.hits - a.hits; });
+    return { on: on(), shared_on: sharedOn(), usage: usage(), rows: rows.slice(0, 500), total: rows.length, kinds: NAMES };
+  }
+  function describe_(kind, v) {
+    if (kind === 'ean' || kind === 'tac') return [v.brand, v.model, [v.ram, v.storage].filter(Boolean).join('/'), v.colour, v.model_no ? '(' + v.model_no + ')' : ''].filter(Boolean).join(' ');
+    if (v.name) return String(v.name);
+    if (v.text) return String(v.text);
+    return JSON.stringify(v).slice(0, 120);
+  }
+  function remove(ctx, p) {
+    Auth.require(ctx.user, 'settings');
+    var r = Db.byId('Memory', (p || {}).id); if (!r) throw apiError_('Ye yaad nahi mili', 404);
+    Db.deleteRows('Memory', [r._row]);
+    Audit.log(ctx.user, 'DELETE', 'Memory', r.id, { kind: r.kind, key: r.key }, ctx.device);
+    return list(ctx);
+  }
+  return { norm: norm, key: k_, on: on, find: find, get: get, learn: learn, forget: forget, flush: flush, usage: usage, list: list, remove: remove, NAMES: NAMES };
+})();
+
+
+// ===== Smart.gs =====
+/**
+ * Smart — "photo aur apne shabdon se bill".
+ * Staff ek dabbe ki photo aur do line likh kar bhejta hai ("Suresh Yadav 9716840588 V70 FE 8/128 mop 44999 cash"),
+ * yahan se bill ka kachcha khaaka (draft) banta hai, staff dekh kar Save dabata hai, bill ban jaata hai.
+ *
+ *   read(ctx, {text, images:[{data, mime}], draft})  → AI (Google Gemini) message + photo padhta hai → draft
+ *   check(ctx, {draft})                              → bina AI: draft ko stock / master se milata hai (haath se badlaav ke baad)
+ *   save(ctx, {draft})                               → bill banata hai (Sales.create). Phone stock mein na ho to apne aap chadhta hai
+ *                                                      aur kharid rate bharne ka kaam Review queue mein jaata hai.
+ * Chaabiyan (Gemini key, Telegram bot token) Script Properties mein rehti hain, Settings sheet mein NAHI (wo app ko jaati hai).
+ * AI sirf padhta hai; IMEI / GSTIN / rakam ki jaanch aur stock ka milaan yahin server par hota hai.
+ */
+var Smart = (function () {
+  var PENDING = 'AUTO-IN';                       // StockUnits.notes ka shuruaati nishaan: "purchase ki entry baaki hai"
+  var DEFAULT_MODEL = 'gemini-3.6-flash';
+  var API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+  // ---------- keys (never sent to the app) ----------
+  function props_() { return PropertiesService.getScriptProperties(); }
+  function shop_() { return Tenant.current().code || 'master'; }
+  function own_(name) { return props_().getProperty(name + '_' + shop_()) || ''; }
+  function setOwn_(name, v) { var p = props_(), k = name + '_' + shop_(); if (v) p.setProperty(k, String(v)); else if (p.deleteProperty) p.deleteProperty(k); else p.setProperty(k, ''); }
+  /** Gemini key: dukaan ki apni, nahi to master (Shivara) ki — taaki ek key se sab client chal sakein. */
+  function aiKey_() { return own_('GEMINI_KEY') || props_().getProperty('GEMINI_KEY_master') || ''; }
+  function model_() { return String(Db.setting('smart_model', '') || DEFAULT_MODEL).replace(/[^\w.\-]/g, ''); }
+
+  // ---------- small helpers ----------
+  function digits_(s) { return String(s === undefined || s === null ? '' : s).replace(/\D/g, ''); }
+  function clean_(s, n) { return String(s === undefined || s === null ? '' : s).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 80); }
+  function key_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function gb_(s) { var m = /(\d+(?:\.\d+)?)\s*(tb|gb|g)?/i.exec(String(s || '')); if (!m) return ''; var n = Number(m[1]); if (/tb/i.test(m[2] || '')) n = n * 1024; return String(n); }
+  /** IMEI ka aakhri ank baaki 14 se nikalta hai (Luhn) — galat padha gaya IMEI yahin pakda jaata hai. */
+  function imeiOk(s) {
+    s = digits_(s); if (s.length !== 15) return false;
+    var sum = 0;
+    for (var i = 0; i < 15; i++) { var d = Number(s[i]); if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; } sum += d; }
+    return sum % 10 === 0;
+  }
+  function gstinOk(g) {
+    g = String(g || '').toUpperCase();
+    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return false;
+    var c = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', s = 0;
+    for (var i = 0; i < 14; i++) { var v = c.indexOf(g[i]) * (i % 2 ? 2 : 1); s += Math.floor(v / 36) + v % 36; }
+    return c[(36 - s % 36) % 36] === g[14];
+  }
+  function variantName_(d) { var a = [gb_(d.ram), gb_(d.storage)].filter(Boolean).join('/'); return [a, clean_(d.colour, 40)].filter(Boolean).join(' '); }
+  function itemName_(d) { return [d.brand, d.model, variantName_(d)].filter(Boolean).join(' '); }
+
+  // ---------- status / setup ----------
+  function status(ctx) {
+    var link = tgLinkOf_(ctx.user.id);
+    return {
+      ai: !!aiKey_(), ai_own: !!own_('GEMINI_KEY'), model: model_(), used: num_(Db.setting('smart_used_' + today_().slice(0, 7), 0)), usage: Memory.usage(),
+      auto_stock: Db.setting('smart_auto_stock', 'true') === 'true',
+      telegram: { on: !!own_('TG_TOKEN'), bot: own_('TG_BOT'), linked: !!link, linked_as: link ? link.name : '' }
+    };
+  }
+  /** Maalik / admin: { gemini_key } · { model } · { tg_token, api_url } · { auto_stock }. Khaali string = hatao. */
+  function config(ctx, d) {
+    d = d || {};
+    if ('gemini_key' in d) {
+      var k = String(d.gemini_key || '').trim();
+      if (k && !/^[\w\-]{20,120}$/.test(k)) throw apiError_('Gemini key sahi nahi lag rahi (aistudio.google.com se poori copy karein)');
+      if (k) { setOwn_('GEMINI_KEY', k); try { ai_([{ text: 'Reply with the single word OK' }], null); } catch (e) { setOwn_('GEMINI_KEY', ''); throw apiError_('Ye key Google ne nahi maani: ' + e.message); } }
+      else setOwn_('GEMINI_KEY', '');
+      Audit.log(ctx.user, 'ALTER', 'Smart', 'gemini_key', { set: !!k }, ctx.device);
+    }
+    if ('model' in d) Db.upsertBy('Settings', 'key', { key: 'smart_model', value: String(d.model || '').replace(/[^\w.\-]/g, '').slice(0, 60), updated_at: nowIso_() });
+    if ('auto_stock' in d) Db.upsertBy('Settings', 'key', { key: 'smart_auto_stock', value: d.auto_stock ? 'true' : 'false', updated_at: nowIso_() });
+    if ('tg_token' in d) tgSetup_(ctx, String(d.tg_token || '').trim(), String(d.api_url || ''));
+    return status(ctx);
+  }
+
+  // ---------- Gemini ----------
+  var SCHEMA = {
+    type: 'object',
+    properties: {
+      intent: { type: 'string', enum: ['bill', 'other'], description: 'bill = the message is about making / changing a sale bill' },
+      customer: { type: 'object', properties: { name: { type: 'string' }, mobile: { type: 'string' }, gstin: { type: 'string' }, address: { type: 'string' }, contact: { type: 'string', description: 'proprietor / contact person when the customer is a business' } } },
+      items: {
+        type: 'array', items: {
+          type: 'object', properties: {
+            brand: { type: 'string' }, model: { type: 'string', description: 'marketing name without brand, e.g. V70 FE, Galaxy S25 Ultra' }, model_no: { type: 'string', description: 'model code printed on the box, e.g. V2558, SM-S938B/DS' },
+            ram: { type: 'string', description: 'GB, digits only' }, storage: { type: 'string', description: 'GB, digits only' }, colour: { type: 'string' },
+            imei1: { type: 'string' }, imei2: { type: 'string' }, serial: { type: 'string' }, condition: { type: 'string', enum: ['New', 'Old'] },
+            price: { type: 'number', description: 'selling price of this phone, GST included, in rupees' }
+          }
+        }
+      },
+      payments: { type: 'array', items: { type: 'object', properties: { mode: { type: 'string' }, amount: { type: 'number' }, ref: { type: 'string' } } } },
+      bill_type: { type: 'string', enum: ['', 'GST', 'Retail'] },
+      date: { type: 'string', description: 'YYYY-MM-DD only when the staff asked for another date, else empty' },
+      note: { type: 'string', description: 'one short Hinglish line for the staff, only when something needs their attention' }
+    },
+    required: ['intent', 'items']
+  };
+  function prompt_(text, prev, modes) {
+    return [
+      'You work inside the billing software of an Indian mobile phone shop. Staff send a short message in their own words (Hinglish, Hindi or English, often just fragments like "Suresh yadav 9716840588 V70fe 8/128 mop 44999") and sometimes photos: the label on the phone box, an IMEI sticker, the customer\'s GST certificate or GST portal screenshot, a visiting card, a handwritten slip. Turn it into a sale bill draft as JSON.',
+      'Rules:',
+      '1. Copy IMEI, serial number, model code and GSTIN exactly as printed. An IMEI has 15 digits. Never guess, repair or complete characters you cannot read clearly: leave that field empty and say so in "note".',
+      '2. For brand, model code, RAM, storage and colour the printed label wins over what the staff typed (they often type a wrong or older model name). If the two disagree, use the label and mention it in "note". "model" is the marketing name without the brand; use the staff\'s words or your own knowledge for it only when you are sure, otherwise put the printed model code there too.',
+      '3. RAM and storage are plain numbers in GB ("8/128" means ram 8, storage 128; 1TB is 1024). Colour as printed, without a year or code suffix.',
+      '4. Words like mop, rate, price, final, including, "me diya", a bare amount: the selling price of the phone, GST included.',
+      '5. Payment words: cash / nakad · online / upi / gpay / phonepe / paytm / bank / neft / transfer · card / swipe · finance / EMI / a finance company name · udhar / baaki / credit / "baad mein". The shop\'s payment modes are: ' + modes.join(', ') + '. Use one of these names when it fits, otherwise the staff\'s own word. Split when they say so ("20000 cash baaki online"). If nothing is said about payment, return no payments.',
+      '6. Customer: a person or a business. From a GST certificate / portal screenshot take the Trade Name as name (Legal Name if there is no trade name), the GSTIN, the principal place of business as address, and the legal name / proprietor as contact. Mobile is 10 digits without +91.',
+      '7. If a previous draft is given, the new message is a correction or an addition to it ("rate 45000 kar do", "payment online hai", another box photo = one more phone). Return the FULL updated draft and keep every field that was not mentioned.',
+      '7a. A finance company approval screenshot / SMS (Bajaj, HDB, IDFC, TVS Credit, Home Credit ...): add a payment with that company as mode, the loan / disbursement amount as amount and the DO / loan / approval number as ref; the down payment is a separate cash payment unless the staff says otherwise.',
+      '8. intent is "other" when the message is not about a bill; then put a short helpful Hinglish reply in "note" and return items as an empty list.',
+      '9. "note": at most one short Hinglish line, only when the staff must look at something. Otherwise empty. Leave unknown fields empty; never invent a customer, a price or an IMEI.',
+      'Today is ' + today_() + '.',
+      prev ? 'Previous draft: ' + JSON.stringify(prev) : 'There is no previous draft.',
+      'Staff message: ' + (text ? JSON.stringify(text) : '(no text, only the photo)')
+    ].join('\n');
+  }
+  /** One call to Gemini. parts = [{text}|{inline_data}]. schema = JSON schema or null (plain text reply). Returns the reply text. */
+  function ai_(parts, schema) {
+    var key = aiKey_();
+    if (!key) throw apiError_('Photo padhne wali AI ki key abhi nahi lagi hai. More ▸ Photo se bill ▸ Setup mein Gemini key lagayein.', 412);
+    var cache = CacheService.getScriptCache(), modeKey = 'smart_mode_' + model_();
+    // Google ne is API ka JSON-mode ka tareeka badla hai; jo chal jaaye wo yaad rakhte hain (6 ghante)
+    var shapes = schema ? ['format', 'mime', 'plain'] : ['plain'];
+    var known = schema ? cache.get(modeKey) : null;
+    if (known && shapes.indexOf(known) > 0) shapes = [known].concat(shapes.filter(function (x) { return x !== known; }));
+    var models = [model_()]; if (models[0] !== 'gemini-flash-latest') models.push('gemini-flash-latest');
+    var last = '';
+    for (var m = 0; m < models.length; m++) {
+      for (var s = 0; s < shapes.length; s++) {
+        var body = { contents: [{ role: 'user', parts: parts }] };
+        if (shapes[s] === 'format') body.generationConfig = { temperature: 0, responseFormat: { text: { mimeType: 'application/json', schema: schema } } };
+        else if (shapes[s] === 'mime') body.generationConfig = { temperature: 0, responseMimeType: 'application/json' };
+        var res = UrlFetchApp.fetch(API_ROOT + models[m] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
+        var code = res.getResponseCode(), txt = res.getContentText();
+        if (code >= 200 && code < 300) {
+          if (schema && m === 0) cache.put(modeKey, shapes[s], 21600);
+          var out = '';
+          try { var j = JSON.parse(txt); ((((j.candidates || [])[0] || {}).content || {}).parts || []).forEach(function (p) { if (p && p.text && !p.thought) out += p.text; }); } catch (e) { out = ''; }
+          if (!out) throw apiError_('AI ne khaali jawab diya. Dobara bhejein.', 502);
+          try { var uk = 'smart_used_' + today_().slice(0, 7); Db.upsertBy('Settings', 'key', { key: uk, value: num_(Db.setting(uk, 0)) + 1, updated_at: nowIso_() }); } catch (eU) { }
+          return out;
+        }
+        try { last = (JSON.parse(txt).error || {}).message || txt; } catch (e2) { last = txt; }
+        last = String(last).slice(0, 200);
+        if (code === 429) throw apiError_('AI abhi vyast hai ya aaj ki limit poori ho gayi. Thodi der mein dobara bhejein.', 429);
+        if (code === 401 || code === 403 || /API key/i.test(last)) throw apiError_('Gemini key nahi chali (' + last + '). Setup mein key dobara lagayein.', 412);
+        if (code === 404) break;                 // ye model nahi mila → agla model
+        if (code !== 400) throw apiError_('AI se jawab nahi aaya (' + code + '): ' + last, 502);
+        // 400 → agla tareeka aazmao
+      }
+    }
+    throw apiError_('AI ne mana kiya: ' + last, 502);
+  }
+  function json_parse_(t) {
+    t = String(t || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+    try { return JSON.parse(t); } catch (e) { }
+    var a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e2) { } }
+    throw apiError_('AI ka jawab samajh nahi aaya. Dobara bhejein.', 502);
+  }
+
+  /** Bina AI: seedha likha hua message padhna (naam, mobile, IMEI, 8/128, rakam, payment). Photo nahi padh sakta. */
+  function parseText_(text, prev) {
+    var t = ' ' + String(text || '').replace(/[,;|\n\r]+/g, ' ') + ' ', d = prev ? JSON.parse(JSON.stringify(prev)) : { customer: {}, items: [], payments: [] };
+    d.customer = d.customer || {}; d.items = d.items || []; d.payments = d.payments || [];
+    var it = d.items[0] || {}, had = !!d.items.length, take = function (re) { var m = re.exec(t); if (m) t = t.replace(m[0], ' '); return m; };
+    var g = take(/\b\d{2}[A-Za-z]{5}\d{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]\b/); if (g) d.customer.gstin = g[0].toUpperCase();
+    var im = t.match(/\b\d{15}\b/g) || []; if (im[0]) it.imei1 = im[0]; if (im[1]) it.imei2 = im[1]; t = t.replace(/\b\d{15}\b/g, ' ');
+    var mob = take(/(?:\+?91[\s-]?)?\b([6-9]\d{4})\s?(\d{5})\b/); if (mob) d.customer.mobile = mob[1] + mob[2];
+    var rs = take(/\b(\d{1,2})\s*(?:gb)?\s*[\/+]\s*(\d{2,4})\s*(?:gb)?\b/i); if (rs) { it.ram = rs[1]; it.storage = rs[2]; }
+    var pay = [], modeRe = /\b(cash|nakad|online|upi|gpay|phonepe|paytm|bank|neft|card|swipe|finance|emi|udhar|baaki|credit)\b/ig, mm;
+    while ((mm = modeRe.exec(t))) pay.push(mm[1].toLowerCase());
+    t = t.replace(modeRe, ' ');
+    var meta = { model: '', pay: '', name: '', unk: '', mem: 0 };
+    if (pay.length) meta.pay = pay[0];
+    var pr = take(/\b(?:mop|rate|price|final|including|incl|rs\.?|₹)\s*[:=]?\s*(\d[\d,]{2,8})\b/i) || take(/\b(\d[\d,]{3,8})\s*(?:\/-|rs|rupaye|rupees|₹|me|mein)\b/i) || take(/\b(\d{4,7})\b/);
+    if (pr) it.price = Number(String(pr[1]).replace(/,/g, ''));
+    if (pay.length) d.payments = [{ mode: pay[0], amount: 0 }];
+    d._t = meta;
+    var rest = t.replace(/\b(mop|rate|price|bill|banao|bana|do|ka|ki|ke|ko|hai|payment|mode|customer|mobile|no|number|karo|kar|kardo|se|me|mein|par|pe|aur|and|the|rs)\b/ig, ' ').replace(/\s+/g, ' ').trim();
+    if (rest) {
+      // dukaan ke shabd (yaad) aur payment mode ke naam: 3, 2, 1 shabd ke tukde
+      var ws = rest.split(' '), pmodes = Db.all('PaymentModes').filter(function (m) { return String(m.active) !== 'false' && m.kind !== 'Exchange'; });
+      for (var n = Math.min(3, ws.length); n >= 1; n--) for (var j = 0; j + n <= ws.length; j++) {
+        var chunk = ws.slice(j, j + n).join(' '), ck = key_(chunk), hit = Memory.get('word', ck), usedIt = false;
+        if (hit && hit.t === 'item' && !it.model) { it.brand = hit.brand; it.model = hit.model; if (hit.model_no) it.model_no = hit.model_no; it.known = true; usedIt = true; }
+        else if (hit && hit.t === 'mode' && !d.payments.length && !pay.length) { pay.push(hit.name); d.payments = [{ mode: hit.name, mode_id: hit.mode_id, amount: 0 }]; usedIt = true; }
+        else if (hit && hit.t === 'party' && !d.customer.party_id && !d.customer.name) { d.customer.party_id = hit.party_id; d.customer.name = hit.name; if (hit.mobile && !d.customer.mobile) d.customer.mobile = hit.mobile; usedIt = true; }
+        else if (!hit && ck.length >= 3 && !pay.length) { var pm = pmodes.filter(function (m) { return key_(m.name) === ck; })[0]; if (pm) { pay.push(pm.name); d.payments = [{ mode: pm.name, mode_id: pm.id, amount: 0 }]; usedIt = true; } }
+        if (usedIt) { if (hit) meta.mem++; ws.splice(j, n); j--; }
+      }
+      rest = ws.join(' ');
+    }
+    // sudhaar wale sandesh mein bhi: jo abhi tak khaali hai (naam / model) wo bacha hua shabd bhar sakta hai; baaki "samajh nahi aaya" mein
+    var fill = !prev || (!it.model && !it.in_stock) || !d.customer.name;
+    if (rest && !fill) meta.unk = rest;
+    if (rest && fill) {
+      // jo bacha: pehle shabd naam, phir model. Model wahan se shuru jahan pehla ank wala shabd (V70fe, S25, 14) ya jaana hua brand aaye
+      var words = rest.split(' '), brands = Db.all('Brands').map(function (b) { return b.name; }), cut = -1;
+      for (var i = 0; i < words.length; i++) { if (/\d/.test(words[i]) || brands.some(function (b) { return key_(b) === key_(words[i]); })) { cut = i; break; } }
+      var nameW = cut < 0 ? words : words.slice(0, cut), modelW = cut < 0 ? [] : words.slice(cut);
+      if (prev && it.model && modelW.length) { meta.unk = modelW.join(' '); modelW = []; }
+      if (nameW.length && !d.customer.name) { d.customer.name = nameW.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); meta.name = nameW.join(' '); }
+      else if (nameW.length && it.model) meta.unk = nameW.join(' ');
+      if (modelW.length) { var b0 = brands.filter(function (b) { return key_(b) === key_(modelW[0]); })[0]; if (b0) { it.brand = b0; modelW = modelW.slice(1); } if (modelW.length && !it.model) { it.model = modelW.join(' '); meta.model = modelW.join(' '); } else if (modelW.length && !it.known) meta.unk = (meta.unk + ' ' + modelW.join(' ')).trim(); }
+    }
+    if (!had && (it.imei1 || it.model || it.price || it.ram)) d.items.push(it);
+    d.intent = 'bill';
+    return d;
+  }
+
+  // ---------- draft: normalise what the AI / the app sent ----------
+  function normalise_(raw) {
+    raw = raw || {};
+    var c = raw.customer || {};
+    var d = {
+      customer: { name: clean_(c.name, 80), mobile: digits_(c.mobile).slice(-10), gstin: clean_(c.gstin, 15).toUpperCase().replace(/\s/g, ''), address: clean_(c.address, 200), contact: clean_(c.contact, 80) },
+      items: (raw.items || []).slice(0, 30).map(function (i) {
+        i = i || {};
+        return { brand: clean_(i.brand, 40), model: clean_(i.model, 60), model_no: clean_(i.model_no, 40), ram: gb_(i.ram), storage: gb_(i.storage), colour: clean_(i.colour, 40), imei1: digits_(i.imei1), imei2: digits_(i.imei2), serial: clean_(i.serial, 40).replace(/\s/g, ''), condition: i.condition === 'Old' ? 'Old' : 'New', ean: digits_(i.ean).slice(0, 14), known: i.known === true, price: round2_(num_(i.price)) };
+      }),
+      payments: (raw.payments || []).slice(0, 8).map(function (p) { p = p || {}; return { mode: clean_(p.mode, 40), mode_id: clean_(p.mode_id, 40), amount: round2_(num_(p.amount)), ref: clean_(p.ref, 40) }; }).filter(function (p) { return p.mode || p.mode_id; }),
+      bill_type: raw.bill_type === 'Retail' ? 'Retail' : (raw.bill_type === 'GST' ? 'GST' : ''),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '')) ? String(raw.date) : '',
+      note: clean_(raw.note, 240)
+    };
+    var m = raw._m || {}, mt = m.t || {};
+    d._m = { via: /^(rule|memory|ai)$/.test(m.via) ? m.via : 'rule', t: { model: clean_(mt.model, 60), pay: clean_(mt.pay, 40), name: clean_(mt.name, 80) } };
+    if (d.customer.mobile && d.customer.mobile.length !== 10) d.customer.mobile = '';
+    return d;
+  }
+  function modeFor_(word, modes) {
+    var w = key_(word); if (!w) return null;
+    var exact = modes.filter(function (m) { return key_(m.name) === w; })[0]; if (exact) return exact;
+    var by = function (kind) { return modes.filter(function (m) { return m.kind === kind; })[0] || null; };
+    if (/^(cash|nakad|nagad|naqad)/.test(w)) return by('Cash');
+    if (/(udhar|udhaar|baaki|baki|credit|baadmein)/.test(w)) return by('Credit');
+    if (/(card|swipe|pos)/.test(w) && !/emi/.test(w)) return by('Card');
+    var part = modes.filter(function (m) { return m.kind === 'Finance' && (key_(m.name).indexOf(w) >= 0 || w.indexOf(key_(m.name).slice(0, 5)) >= 0); })[0]; if (part) return part;
+    if (/(finance|emi|loan)/.test(w)) return by('Finance');
+    if (/(online|upi|gpay|googlepay|phonepe|paytm|bank|neft|imps|rtgs|transfer|bhim|qr)/.test(w)) return by('Bank');
+    return modes.filter(function (m) { return key_(m.name).indexOf(w) >= 0 || w.indexOf(key_(m.name)) >= 0; })[0] || null;
+  }
+
+  /**
+   * Draft ko asli data se milana: stock (IMEI), item master, payment mode. AI ki baat par stock ki baat bhaari hai.
+   * Lautata hai: { draft, total, missing[] (bina iske bill nahi banega), warnings[] (dekh lo), ready, text (padhne layak saar) }
+   */
+  function resolve_(ctx, raw) {
+    var d = normalise_(raw), missing = [], warn = [];
+    var units = Db.all('StockUnits'), variants = Db.index('Variants', 'id'), items = Db.index('Items', 'id');
+    var modes = Db.all('PaymentModes').filter(function (m) { return String(m.active) !== 'false' && m.kind !== 'Exchange'; });
+    var auto = Db.setting('smart_auto_stock', 'true') === 'true', seen = {};
+    if (!d.items.length) missing.push('Kaunsa phone? Dabbe ki photo bhejein ya model + IMEI likhein');
+    d.items.forEach(function (it, n) {
+      var tag = d.items.length > 1 ? 'Phone ' + (n + 1) + ': ' : '';
+      it.unit_id = ''; it.variant_id = ''; it.in_stock = false; it.is_new_item = false; it.in_master = false;
+      if (it.imei1 && it.imei1.length !== 15) { warn.push(tag + 'IMEI ' + it.imei1 + ' 15 ank ka nahi hai, dobara dekhein'); it.imei1 = ''; }
+      if (it.imei2 && it.imei2.length !== 15) it.imei2 = '';
+      if (it.imei1 && it.imei2 === it.imei1) it.imei2 = '';
+      if (it.imei1 && seen[it.imei1]) { missing.push(tag + 'IMEI ' + it.imei1 + ' is bill mein do baar hai'); }
+      seen[it.imei1] = 1;
+      var hit = it.imei1 ? units.filter(function (u) { return String(u.imei1) === it.imei1 || String(u.imei2) === it.imei1; }) : [];
+      if (!hit.length && it.imei2) hit = units.filter(function (u) { return String(u.imei1) === it.imei2 || String(u.imei2) === it.imei2; });
+      var live = hit.filter(function (u) { return u.status === 'In Stock'; })[0];
+      if (live) {
+        var v = variants[live.variant_id] || {}, im = items[v.item_id] || {};
+        var was = itemName_(it);
+        it.unit_id = live.id; it.variant_id = live.variant_id; it.in_stock = true; it.imei1 = String(live.imei1);
+        it.imei2 = String(live.imei2 || '') || it.imei2; it.serial = String(live.serial || '') || it.serial;
+        it.brand = im.brand_name || it.brand; it.model = im.model_name || it.model; it.ram = gb_(v.ram) || it.ram; it.storage = gb_(v.storage) || it.storage; it.colour = v.colour || it.colour; it.model_no = im.model_no || it.model_no;
+        it.condition = live.condition === 'Old' ? 'Old' : 'New';
+        if (was && key_(was) !== key_(itemName_(it)) && key_(itemName_(it)).indexOf(key_(was)) < 0) warn.push(tag + 'stock mein ye IMEI "' + itemName_(it) + '" ka hai, wahi liya');
+        if (!it.price && num_(v.sale_price)) { it.price = num_(v.sale_price); warn.push(tag + 'rate nahi bataya, item ka sale price ₹' + it.price + ' liya'); }
+        if (num_(v.min_price) && it.price && it.price < num_(v.min_price) && !Auth.can(ctx.user, 'edit_all')) missing.push(tag + 'ye phone ₹' + v.min_price + ' se kam nahi bik sakta');
+      } else if (hit.length) {
+        var sold = hit[0], sb = sold.sale_id ? Db.byId('Sales', sold.sale_id) : null;
+        missing.push(tag + 'IMEI ' + it.imei1 + ' pehle hi ' + (sold.status === 'Sold' ? 'bik chuka hai' + (sb ? ' (bill ' + sb.bill_no + ')' : '') : 'stock se bahar hai (' + sold.status + ')'));
+      } else {
+        // stock mein nahi: master se milao; nahi mila to Save par naya banega
+        if (!it.imei1) missing.push(tag + 'IMEI nahi mila. Dabbe ki saaf photo bhejein ya IMEI likhein');
+        else if (!imeiOk(it.imei1)) warn.push(tag + 'IMEI ' + it.imei1 + ' ka aakhri ank mel nahi khata. Dabbe se ek baar mila lein');
+        if (!it.brand || !it.model || !it.ram || !it.colour) {
+          // yaad: dabbe ka barcode (poora variant) → IMEI ke 8 ank (sirf model)
+          var me = it.ean ? Memory.get('ean', it.ean) : null, mt = it.imei1 ? Memory.get('tac', it.imei1.slice(0, 8)) : null, mm = me || mt;
+          if (mm && (!it.brand || !it.model || key_(it.model) === key_(mm.model) || key_(it.model) === key_(mm.model_no))) {
+            it.brand = mm.brand || it.brand; it.model = mm.model || it.model; it.model_no = it.model_no || mm.model_no || '';
+            if (me) { it.ram = it.ram || gb_(me.ram); it.storage = it.storage || gb_(me.storage); it.colour = it.colour || me.colour || ''; }
+            it.known = true;
+          }
+        }
+        if (!it.brand && it.model) {
+          var guess = Db.all('Items').filter(function (x) { return String(x.active) !== 'false' && key_(x.model_name) === key_(it.model); })[0];
+          if (guess) it.brand = guess.brand_name;
+          else { var bn = Db.all('Brands').filter(function (b) { return key_(it.model).indexOf(key_(b.name)) === 0; })[0]; if (bn) { it.brand = bn.name; it.model = clean_(it.model.slice(bn.name.length), 60) || it.model; } }
+        }
+        if (!it.model && it.model_no) it.model = it.model_no;
+        if (!it.brand || !it.model) missing.push(tag + (it.brand ? 'model' : 'brand aur model') + ' samajh nahi aaya. Likh kar batayein (jaise "vivo V70 FE")');
+        else {
+          var mi = Db.all('Items').filter(function (x) { return String(x.active) !== 'false' && key_(x.brand_name) === key_(it.brand) && (key_(x.model_name) === key_(it.model) || (it.model_no && key_(x.model_no) === key_(it.model_no))); })[0];
+          if (mi) {
+            it.in_master = true; it.brand = mi.brand_name; it.model = mi.model_name;
+            var want = variantName_(it), mv = Db.all('Variants').filter(function (x) { return x.item_id === mi.id && String(x.active) !== 'false' && key_(x.variant_name) === key_(want); })[0];
+            if (mv) it.variant_id = mv.id; else it.is_new_item = true;
+          } else it.is_new_item = true;
+          if (!auto && !(Auth.can(ctx.user, 'purchase') || Auth.can(ctx.user, 'items'))) missing.push(tag + 'ye phone stock mein nahi hai. Pehle "Purchase" se chadhwayein');
+          else warn.push(tag + 'stock mein nahi tha, bill ke saath apne aap chadh jayega (purchase rate baad mein bharna hai)');
+        }
+      }
+      if (!(it.price > 0)) missing.push(tag + 'rate / amount kitni hai?');
+    });
+    var total = round2_(d.items.reduce(function (a, i) { return a + num_(i.price); }, 0));
+
+    // ---- payments ----
+    var pays = [];
+    d.payments.forEach(function (p) {
+      var m = (p.mode_id && modes.filter(function (x) { return x.id === p.mode_id; })[0]) || modeFor_(p.mode, modes);
+      if (!m) { warn.push('Payment "' + p.mode + '" samajh nahi aaya'); return; }
+      pays.push({ mode: m.name, mode_id: m.id, kind: m.kind, amount: p.amount, ref: p.ref });
+    });
+    if (!pays.length && total > 0) {
+      var cash = modes.filter(function (m) { return m.kind === 'Cash'; })[0] || modes[0];
+      if (cash) { pays.push({ mode: cash.name, mode_id: cash.id, kind: cash.kind, amount: total, ref: '' }); warn.push('Payment mode nahi bataya, ' + cash.name + ' maana'); }
+    }
+    var given = round2_(pays.reduce(function (a, p) { return a + num_(p.amount); }, 0)), blank = pays.filter(function (p) { return !(p.amount > 0); });
+    if (blank.length && total > given) { blank[0].amount = round2_(total - given); given = total; }
+    pays = pays.filter(function (p) { return p.amount > 0; });
+    if (total > 0 && given > total + 0.5) missing.push('Payment (₹' + given + ') bill (₹' + total + ') se zyada hai');
+    var due = round2_(Math.max(0, total - given));
+    if (due > 0.5) { if (!d.customer.name && !d.customer.mobile) missing.push('₹' + due + ' baaki hai. Udhar ke liye customer ka name ya mobile chahiye'); else warn.push('₹' + due + ' baaki rahega (Udhar mein jayega)'); }
+    d.payments = pays;
+
+    // ---- customer ----
+    if (d.customer.gstin && !gstinOk(d.customer.gstin)) { warn.push('GSTIN ' + d.customer.gstin + ' sahi nahi lag raha, bill bina GSTIN ke banega. Theek karke dobara bhejein'); d.customer.gstin = ''; }
+    if (d.customer.mobile || d.customer.gstin) {
+      var party = Db.all('Parties').filter(function (x) { return String(x.active) !== 'false' && ((d.customer.gstin && x.gstin === d.customer.gstin) || (d.customer.mobile && String(x.mobile) === d.customer.mobile)); })[0];
+      if (party) { d.customer.party_id = party.id; if (d.customer.name && key_(party.name) !== key_(d.customer.name)) warn.push('Is ' + (d.customer.gstin && party.gstin === d.customer.gstin ? 'GSTIN' : 'mobile') + ' par pehle se "' + party.name + '" hai, bill usi name par banega'); d.customer.name = party.name; d.customer.address = d.customer.address || party.address || ''; }
+    }
+    if (!d.customer.name) warn.push('Customer ka name nahi hai, bill "Walk-in Customer" par banega');
+    if (d.date && d.date > today_()) { warn.push('Aage ki date nahi chalegi, aaj ki date lagi'); d.date = ''; }
+    if (!d.bill_type) d.bill_type = Db.setting('default_template', 'GST') === 'GST' || d.customer.gstin ? 'GST' : Db.setting('default_template', 'GST');
+    d.total = total;
+    var out = { draft: d, total: total, missing: missing, warnings: warn, ready: !missing.length };
+    out.text = text_(out);
+    return out;
+  }
+  /** Padhne layak saar (Telegram aur app dono ke liye). */
+  function text_(r) {
+    var d = r.draft, L = [];
+    L.push('👤 ' + (d.customer.name || 'Walk-in Customer') + (d.customer.mobile ? ' · ' + d.customer.mobile : '') + (d.customer.gstin ? ' · GSTIN ' + d.customer.gstin : ''));
+    d.items.forEach(function (i) {
+      L.push('📱 ' + (itemName_(i) || 'Phone') + (i.model_no ? ' (' + i.model_no + ')' : ''));
+      if (i.imei1) L.push('    IMEI ' + i.imei1 + (i.imei2 ? ' / ' + i.imei2 : '') + (i.in_stock ? ' ✓ stock' : ' · stock mein nahi'));
+      L.push('    ₹ ' + Pdf.fmt(i.price || 0));
+    });
+    if (d.payments.length) L.push('💳 ' + d.payments.map(function (p) { return p.mode + ' ₹' + Pdf.fmt(p.amount); }).join(' + '));
+    L.push('🧾 Total ₹ ' + Pdf.fmt(r.total) + ' (GST shamil) · ' + (d.bill_type === 'GST' ? 'Tax Invoice' : 'Retail bill') + (d.date ? ' · ' + d.date : ''));
+    if (r.missing.length) L.push('', '❗ Ye bata do:', r.missing.map(function (m) { return '• ' + m; }).join('\n'));
+    if (r.warnings.length) L.push('', '⚠️ Dekh lo:', r.warnings.map(function (m) { return '• ' + m; }).join('\n'));
+    if (d.note) L.push('', '💬 ' + d.note);
+    return L.join('\n');
+  }
+
+  // ---------- read / check / save ----------
+  /** Camera / photo se mile barcode → phone. groups = [[code, code…], …] (ek dabba = ek group). IMEI (15 ank, Luhn sahi), dabbe ka product barcode (12-14 ank), serial. */
+  function fromCodes(groups) {
+    var items = [];
+    (groups || []).slice(0, 40).forEach(function (g) {
+      var im = [], ean = '', serial = '';
+      (g || []).slice(0, 16).forEach(function (c) {
+        c = String(c || '').trim();
+        (c.match(/\d{15}/g) || []).forEach(function (x) { if (/^\d{15}$/.test(c) || c.length > 15) { if (imeiOk(x) && im.indexOf(x) < 0) im.push(x); } });
+        if (/^\d{12,14}$/.test(c)) { if (!ean) ean = c; }
+        else if (/^[A-Za-z0-9]{8,20}$/.test(c) && /[A-Za-z]/.test(c) && /\d/.test(c) && !serial) serial = c;
+      });
+      if (!im.length) return;
+      if (im.length <= 2) items.push({ imei1: im[0], imei2: im[1] || '', ean: ean, serial: serial });
+      else im.forEach(function (x) { items.push({ imei1: x, ean: ean }); });
+    });
+    return items;
+  }
+  /**
+   * Teen seedhi: 1) seedha padhna + scan  2) yaad  3) AI (sirf jab upar dono se na ho).
+   * p = { text, images:[{mime,data}], codes:[[…]] (har photo / har scan ke barcode), draft }
+   */
+  function read(ctx, p) {
+    p = p || {};
+    var text = clean_(p.text, 1500), imgs = (p.images || []).slice(0, 4).filter(function (i) { return i && i.data; });
+    var groups = (p.codes || []).slice(0, 40);
+    if (!text && !imgs.length && !groups.length) throw apiError_('Kuch likhein, scan karein ya photo bhejein');
+    var prev = p.draft && (p.draft.items || p.draft.customer) ? normalise_(p.draft) : null;
+    var raw = parseText_(text, prev), t = raw._t || {}; delete raw._t;
+    var scanned = fromCodes(groups), have = {};
+    (raw.items || []).forEach(function (i) { if (i.imei1) have[i.imei1] = 1; });
+    scanned = scanned.filter(function (i) { return !have[i.imei1]; });
+    scanned.forEach(function (sc, n) {
+      var first = raw.items[0];
+      if (n === 0 && first && !first.imei1) { first.imei1 = sc.imei1; first.imei2 = sc.imei2; first.serial = sc.serial; first.ean = sc.ean; }   // likha hua model / rate + scan ka IMEI = ek hi phone
+      else raw.items.push(sc);
+    });
+    raw._m = { via: 'rule', t: t };
+    var out = resolve_(ctx, raw);
+    var blind = imgs.filter(function (im, i) { return !(groups[i] && groups[i].length); });
+    var weak = out.draft.items.filter(function (it) { return !it.in_stock && !it.known && !it.in_master; });
+    var need = blind.length || weak.length || !out.draft.items.length || t.unk;
+    if (need && aiKey_()) {
+      var modes = Db.all('PaymentModes').filter(function (m) { return String(m.active) !== 'false'; }).map(function (m) { return m.name; });
+      var base = prev ? JSON.parse(JSON.stringify(prev)) : null;
+      if (scanned.length) { base = base || { customer: {}, items: [], payments: [] }; scanned.forEach(function (sc) { base.items.push(sc); }); }
+      var parts = [{ text: prompt_(text, base, modes) }];
+      (weak.length || !out.draft.items.length ? imgs : blind).forEach(function (i) { parts.push({ inline_data: { mime_type: /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(i.mime) ? i.mime : 'image/jpeg', data: String(i.data).replace(/^data:[^,]*,/, '') } }); });
+      var ai = json_parse_(ai_(parts, SCHEMA));
+      if (ai.intent === 'other' && !(ai.items || []).length && !prev && !scanned.length) return { other: true, mode: 'ai', via: 'ai', reply: clean_(ai.note, 300) || 'Bill ke liye dabbe ki photo aur customer ka name, mobile, rate bhejein.' };
+      var eanOf = {}; scanned.forEach(function (sc) { if (sc.ean) eanOf[sc.imei1] = sc.ean; });
+      (ai.items || []).forEach(function (i) { var k = digits_(i.imei1); if (eanOf[k]) i.ean = eanOf[k]; });
+      // AI ne jo shabd payment mode maana, wo yaad ke liye note kar lo (Save par hi seekha jayega)
+      var pm = ((ai.payments || [])[0] || {}).mode;
+      if (pm && !t.pay) { var tok = text.toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !/^\d+$/.test(w) && key_(pm).indexOf(w) >= 0 && !/^(card|emi|bank|cash|finance|upi)$/.test(w); })[0]; if (tok) t.pay = tok; }
+      ai._m = { via: 'ai', t: t };
+      out = resolve_(ctx, ai); out.mode = 'ai'; out.via = 'ai';
+      return out;
+    }
+    if (blind.length && !aiKey_() && !out.draft.items.some(function (i) { return i.imei1; })) throw apiError_('Photo padhne wali AI ki key abhi nahi lagi hai. More ▸ Photo se bill ▸ Setup mein Gemini key lagayein.', 412);
+    if (!out.draft.items.length && !prev && !/\d/.test(text)) return { other: true, mode: 'text', via: 'rule', reply: 'Bill ke liye dabbe ki photo / scan aur customer ka name, mobile, rate bhejein.' };
+    var via = (num_(t.mem) > 0 || out.draft.items.some(function (i) { return i.known && !i.in_stock; })) ? 'memory' : 'rule';
+    out.draft._m.via = via; out.mode = 'text'; out.via = via;
+    if (need && imgs.length) out.warnings.push('Photo padhne wali AI ki key nahi lagi hai, isliye photo se sirf barcode padha gaya');
+    return out;
+  }
+  /** Save ke baad: jo is bill se seekha ja sakta hai wo yaad mein. Rate / customer ka rate kabhi nahi. */
+  function learn_(d, sale) {
+    var via = d._m.via, t = d._m.t || {};
+    d.items.forEach(function (it) {
+      if (!it.brand || !it.model) return;
+      if (it.ean) Memory.learn('ean', it.ean, { brand: it.brand, model: it.model, model_no: it.model_no, ram: it.ram, storage: it.storage, colour: it.colour }, via);
+      if (it.imei1 && it.condition !== 'Old') Memory.learn('tac', it.imei1.slice(0, 8), { brand: it.brand, model: it.model, model_no: it.model_no }, via);
+    });
+    if (t.model && d.items.length === 1) {
+      var it = d.items[0], tk = key_(t.model);
+      if (it.brand && it.model && tk.length >= 2 && tk !== key_(it.model) && tk !== key_(it.brand + it.model)) Memory.learn('word', tk, { t: 'item', brand: it.brand, model: it.model, model_no: it.model_no, name: it.brand + ' ' + it.model }, via);
+    }
+    if (t.pay && d.payments.length === 1 && d.payments[0].mode_id && !/^(cash|nakad|online|upi|gpay|phonepe|paytm|bank|neft|card|swipe|finance|emi|udhar|baaki|credit)$/.test(t.pay)) Memory.learn('word', key_(t.pay), { t: 'mode', mode_id: d.payments[0].mode_id, name: d.payments[0].mode }, via);
+    if (t.name && t.name.split(' ').length >= 2 && sale && sale.party_id && d.customer.mobile) Memory.learn('word', key_(t.name), { t: 'party', party_id: sale.party_id, name: sale.cust_name || d.customer.name, mobile: d.customer.mobile }, via);
+    Memory.flush(via);
+  }
+  function check(ctx, p) { return resolve_(ctx, (p || {}).draft || {}); }
+
+  /** Phone jo stock mein nahi tha: item / variant (zaroorat ho to naya) aur ek stock unit, "purchase baaki" nishaan ke saath. */
+  function autoIn_(ctx, it, date) {
+    var variantId = it.variant_id;
+    if (!variantId) {
+      var made = Masters.saveItem(ctx, { brand_name: it.brand, model_name: it.model, category: 'Phone', model_no: it.model_no, variants: [{ ram: it.ram, storage: it.storage, colour: it.colour, sale_price: it.price }] }, false);
+      variantId = made.variants[0].id;
+    }
+    var v = Db.byId('Variants', variantId), im = Db.byId('Items', v.item_id) || {};
+    var unit = { id: Db.newId('SU'), variant_id: variantId, imei1: it.imei1, imei2: it.imei2 || '', serial: it.serial || '', purchase_id: '', purchase_line_id: '', bill_item_name: im.tally_name || ((im.brand_name || '') + ' ' + (im.model_name || '')).trim(), bill_hsn: im.hsn || '', bill_gst_rate: num_(im.gst_rate) || num_(Db.setting('gst_rate_default', '18')), landing_cost: 0, status: 'In Stock', condition: 'New', grade: '', in_date: date, out_date: '', sale_id: '', notes: PENDING + ' · purchase ki entry baaki', activation_date: '', supplier_id: '' };
+    Db.appendRows('StockUnits', [unit]);
+    Db.appendRows('StockMoves', [{ id: Db.newId('M'), date: date, variant_id: variantId, unit_id: unit.id, qty: 1, type: 'AutoIn', ref_type: 'AutoIn', ref_id: unit.id, user_id: ctx.user.id }]);
+    Audit.log(ctx.user, 'INSERT', 'StockUnits', unit.id, { imei: it.imei1, item: itemName_(it), auto: 'photo se bill, purchase baaki' }, ctx.device);
+    return unit;
+  }
+  function save(ctx, p) {
+    p = p || {};
+    var r = resolve_(ctx, p.draft || {}), d = r.draft;
+    if (!r.ready) throw apiError_('Bill abhi nahi ban sakta: ' + r.missing.join(' · '), 422);
+    var date = d.date || today_(), autos = [];
+    var lines = d.items.map(function (it) {
+      var unitId = it.unit_id, variantId = it.variant_id;
+      if (!unitId) { var u = autoIn_(ctx, it, date); unitId = u.id; variantId = u.variant_id; autos.push({ unit: u, it: it }); }
+      else {
+        // dabbe se jo naya pata chala (IMEI 2, serial, model code) wo master mein bhar do, pehle se bhara ho to mat chhedo
+        var u0 = Db.byId('StockUnits', unitId), patch = {};
+        if (u0 && !String(u0.imei2 || '') && it.imei2 && it.imei2 !== String(u0.imei1)) patch.imei2 = it.imei2;
+        if (u0 && !String(u0.serial || '') && it.serial) patch.serial = it.serial;
+        if (Object.keys(patch).length) Db.update('StockUnits', unitId, patch);
+      }
+      if (it.model_no) { var vv = Db.byId('Variants', variantId), ii = vv ? Db.byId('Items', vv.item_id) : null; if (ii && !String(ii.model_no || '')) Db.update('Items', ii.id, { model_no: it.model_no }); }
+      return { variant_id: variantId, unit_id: unitId, qty: 1, rate_incl: it.price };
+    });
+    var payload = {
+      date: date, template: d.bill_type === 'GST' ? 'GST' : (d.bill_type || undefined),
+      customer: d.customer.party_id ? { party_id: d.customer.party_id } : { name: d.customer.name, mobile: d.customer.mobile, gstin: d.customer.gstin, save_party: !!d.customer.name },
+      lines: lines, payments: d.payments.map(function (x) { return { mode_id: x.mode_id, amount: x.amount, ref_no: x.ref }; }),
+      salesperson: ctx.user.name, notes: 'Photo / chat se bana bill', pdf: p.pdf === true
+    };
+    var out;
+    try { out = Sales.create(ctx, payload); }
+    catch (e) {
+      // bill nahi bana → jo unit abhi chadhaye the wo wapas hatao, taaki stock mein bina kharid ka maal na reh jaaye
+      autos.forEach(function (a) { try { var row = Db.byId('StockUnits', a.unit.id); if (row && row.status === 'In Stock') { Db.deleteRows('StockUnits', [row._row]); var mv = Db.all('StockMoves').filter(function (m) { return m.ref_id === a.unit.id && m.type === 'AutoIn'; })[0]; if (mv) Db.deleteRows('StockMoves', [mv._row]); } } catch (e2) { } });
+      throw e;
+    }
+    try { Docs.remember('sale', out.sale.id, out.sale.bill_no, out.sale.series, payload); } catch (e3) { }
+    if (out.sale.party_id && (d.customer.address || d.customer.contact)) {
+      var pr = Db.byId('Parties', out.sale.party_id), pp = {};
+      if (pr && !String(pr.address || '') && d.customer.address) pp.address = d.customer.address;
+      if (pr && d.customer.contact && !String(pr.extra_json || '')) pp.extra_json = JSON.stringify({ contact: d.customer.contact });
+      if (Object.keys(pp).length) { Db.update('Parties', pr.id, pp); Sales.device(out.lines, out.sale, true); }
+    }
+    autos.forEach(function (a) {
+      Review.add('Purchase baaki (photo se bill)', 'StockUnits', a.unit.id, 'IMEI ' + a.it.imei1 + ' (' + itemName_(a.it) + ') bill ' + out.sale.bill_no + ' mein bika, par iski purchase chadhi nahi hai. Abhi iska purchase rate ₹0 maana hai, isliye margin zyada dikhega.', '"Purchase" se isi IMEI ki purchase chadhayein. Rate apne aap is bill se jud jayega.');
+    });
+    if (autos.length) { try { Notify.add({ role: 'owner', title: 'Bina purchase ka phone bika', body: autos.length + ' phone bill ' + out.sale.bill_no + ' mein bika jo stock mein nahi tha. Purchase chadhana baaki hai.', link: '#/purchase', kind: 'smart' }); } catch (e4) { } }
+    out.auto_in = autos.length;
+    out.warnings = r.warnings;
+    out.via = d._m.via;
+    try { learn_(d, out.sale); } catch (eL) { console.error('smart.learn: ' + eL); }
+    return out;
+  }
+
+  /**
+   * Purchase.create yahan poochta hai: kya ye IMEI pehle "purchase baaki" nishaan ke saath chadha tha?
+   * Haan → wahi unit lautata hai (naya unit nahi banega). adopt() phir us unit par asli kharid jod deta hai.
+   */
+  function pendingUnit(imei, existing) {
+    return (existing || Db.all('StockUnits')).filter(function (u) { return String(u.imei1) === String(imei) && !String(u.purchase_id || '') && String(u.notes || '').indexOf(PENDING) === 0; })[0] || null;
+  }
+  function adopt(ctx, unit, patch) {
+    patch.notes = '';
+    Db.update('StockUnits', unit.id, patch);
+    var cost = num_(patch.landing_cost);
+    if (unit.status === 'Sold' && unit.sale_id && cost) {
+      var line = Db.all('SaleLines').filter(function (l) { return l.sale_id === unit.sale_id && l.unit_id === unit.id; })[0], sale = Db.byId('Sales', unit.sale_id);
+      if (line && sale && sale.status === 'Active') { Db.update('SaleLines', line.id, { landing_cost: cost }); Summary.bump(String(sale.date).slice(0, 10), { margin: -cost }); }
+    }
+    Db.all('ReviewQueue').filter(function (q) { return q.status === 'open' && q.ref_table === 'StockUnits' && q.ref_id === unit.id; }).forEach(function (q) { Db.update('ReviewQueue', q.id, { status: 'done', resolved_by: ctx.user.id, resolved_at: nowIso_() }); });
+    Audit.log(ctx.user, 'ALTER', 'StockUnits', unit.id, { kharid_judi: patch.purchase_id, landing_cost: cost }, ctx.device);
+  }
+
+  // ======================= Telegram =======================
+  function tg_(method, payload, token) {
+    var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + (token || own_('TG_TOKEN')) + '/' + method, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload || {}), muteHttpExceptions: true });
+    var j = {}; try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) { j = {}; }
+    return j;
+  }
+  function tgSetup_(ctx, token, apiUrl) {
+    if (!token) { var old = own_('TG_TOKEN'); if (old) { try { tg_('deleteWebhook', {}, old); } catch (e) { } } setOwn_('TG_TOKEN', ''); setOwn_('TG_BOT', ''); setOwn_('TG_SECRET', ''); Audit.log(ctx.user, 'ALTER', 'Smart', 'telegram', { set: false }, ctx.device); return; }
+    if (!/^\d{5,14}:[\w\-]{30,60}$/.test(token)) throw apiError_('Bot token sahi nahi lag raha (BotFather se poora copy karein, jaise 123456:ABC...)');
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(apiUrl)) throw apiError_('Backend ka /exec link nahi mila. App ko live link se kholkar dobara karein.');
+    var me = tg_('getMe', {}, token);
+    if (!me.ok) throw apiError_('Telegram ne ye token nahi maana: ' + (me.description || ''));
+    var secret = Utilities.getUuid().replace(/-/g, '');
+    var hook = tg_('setWebhook', { url: apiUrl + '?tg=' + encodeURIComponent(shop_()) + '&k=' + secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true }, token);
+    if (!hook.ok) throw apiError_('Telegram webhook nahi laga: ' + (hook.description || ''));
+    setOwn_('TG_TOKEN', token); setOwn_('TG_BOT', me.result.username || ''); setOwn_('TG_SECRET', secret);
+    try { tg_('setMyCommands', { commands: [{ command: 'new', description: 'Naya bill shuru' }, { command: 'saar', description: 'Aaj ka saar (owner)' }, { command: 'help', description: 'Kaise bhejna hai' }] }, token); } catch (eC) { }
+    Audit.log(ctx.user, 'ALTER', 'Smart', 'telegram', { set: true, bot: me.result.username }, ctx.device);
+  }
+  function tgLinkOf_(userId) { return Db.all('TgLinks').filter(function (l) { return l.user_id === userId; })[0] || null; }
+  /** App se: is login ko Telegram se jodne ka code (10 minute chalta hai). Bot ko /start <code> bhejna hota hai. */
+  function tgCode(ctx) {
+    if (!own_('TG_TOKEN')) throw apiError_('Pehle Setup mein Telegram bot ka token lagayein');
+    var code = String(Math.floor(100000 + Math.random() * 900000));
+    CacheService.getScriptCache().put('tgcode_' + shop_() + '_' + code, ctx.user.id, 600);
+    return { code: code, bot: own_('TG_BOT'), link: 'https://t.me/' + own_('TG_BOT') + '?start=' + code };
+  }
+  function tgUnlink(ctx) { var l = tgLinkOf_(ctx.user.id); if (l) Db.deleteRows('TgLinks', [l._row]); return status(ctx); }
+
+  /** doPost yahan bhejta hai jab link mein ?tg=<shop> ho. Hamesha chupchaap lautta hai (Telegram ko 200 chahiye, warna wo dobara bhejta hai). */
+  function telegram(e) {
+    var chat = '';
+    try {
+      Tenant.resolve(e.parameter.tg === 'master' ? '' : e.parameter.tg);
+      var secret = own_('TG_SECRET');
+      if (!secret || String(e.parameter.k || '') !== secret) return;
+      var up = JSON.parse((e.postData && e.postData.contents) || '{}');
+      var cache = CacheService.getScriptCache(), seenKey = 'tgu_' + shop_() + '_' + up.update_id;
+      if (cache.get(seenKey)) return;            // Telegram ne wahi sandesh dobara bheja
+      cache.put(seenKey, '1', 3600);
+      var cb = up.callback_query, msg = up.message || (cb && cb.message);
+      if (!msg || !msg.chat) return;
+      chat = String(msg.chat.id);
+      if (msg.chat.type && msg.chat.type !== 'private') { tg_('sendMessage', { chat_id: chat, text: 'Ye bot sirf seedhi (private) chat mein chalta hai.' }); return; }
+      if (cb) { try { tg_('answerCallbackQuery', { callback_query_id: cb.id }); } catch (e0) { } }
+      var text = cb ? '' : String(msg.text || msg.caption || '').trim();
+      var link = Db.all('TgLinks').filter(function (l) { return String(l.chat_id) === chat; })[0];
+
+      var st = /^\/start(?:\s+(\d{6}))?/.exec(text);
+      if (st && st[1]) {
+        var uid = cache.get('tgcode_' + shop_() + '_' + st[1]);
+        var usr = uid ? Db.byId('Users', uid) : null;
+        if (!usr) { tg_('sendMessage', { chat_id: chat, text: 'Ye code galat hai ya purana ho gaya. App mein More ▸ Photo se bill ▸ Telegram jodo se naya code lein.' }); return; }
+        cache.remove('tgcode_' + shop_() + '_' + st[1]);
+        Db.deleteRows('TgLinks', Db.all('TgLinks').filter(function (l) { return String(l.chat_id) === chat || l.user_id === usr.id; }).map(function (l) { return l._row; }));
+        Db.appendRows('TgLinks', [{ id: Db.newId('TG'), chat_id: chat, user_id: usr.id, name: usr.name, linked_at: nowIso_(), draft_json: '', updated_at: nowIso_() }]);
+        tg_('sendMessage', { chat_id: chat, text: 'Jud gaya ✔  ' + usr.name + ' · ' + (Db.setting('shop_name', '') || '') + '\n\nAb dabbe ki photo bhejo aur saath mein likho, jaise:\nSuresh Yadav 9716840588 mop 44999 cash\n\nMain bill dikhaunga, aap ✅ Save dabana.' });
+        return;
+      }
+      if (!link) { tg_('sendMessage', { chat_id: chat, text: 'Namaste. Pehle is chat ko apne login se jodna hai.\nApp kholo ▸ More ▸ Photo se bill ▸ Telegram jodo. Wahan se link / code milega.' }); return; }
+      var user = Db.byId('Users', link.user_id);
+      if (!user || String(user.active) === 'false') { tg_('sendMessage', { chat_id: chat, text: 'Ye login ab chalu nahi hai. Owner se baat karein.' }); return; }
+      var ctx = { token: '', device: 'telegram', user: user, shop: Tenant.current().code };
+      if (!Profile.on('smart') || !Auth.can(ctx.user, 'sale')) { tg_('sendMessage', { chat_id: chat, text: 'Is login ko bill banane ki permission nahi hai, ya ye suvidha band hai.' }); return; }
+      if (ctx.user.role !== 'super_admin' && License.expired()) { tg_('sendMessage', { chat_id: chat, text: 'Software ka plan expire ho gaya hai. Accountant se baat karein.' }); return; }
+      var draft = null; try { draft = link.draft_json ? JSON.parse(link.draft_json) : null; } catch (e1) { draft = null; }
+      var keep = function (dr) { Db.update('TgLinks', link.id, { draft_json: dr ? JSON.stringify(dr) : '', updated_at: nowIso_() }); };
+
+      if (/^\/(new|cancel|naya)\b/i.test(text) || (cb && cb.data === 'cancel')) { keep(null); tg_('sendMessage', { chat_id: chat, text: 'Theek hai, ye bill chhod diya. Naya bhejo.' }); return; }
+      if (/^\/(help|start)\b/i.test(text)) { tg_('sendMessage', { chat_id: chat, text: 'Dabbe ki photo + customer ka name, mobile, rate, payment likh kar bhejo. Galti ho to seedha likh do, jaise "rate 45000 karo" ya "payment online hai".\n/new = naya bill shuru' }); return; }
+
+      if (/^\/(saar|summary|aaj)\b/i.test(text)) { tg_('sendMessage', { chat_id: chat, text: (user.role === 'owner' || Auth.can(user, 'reports')) ? Auto.digestText() : 'Saar sirf owner ke login ko milta hai.' }); return; }
+      if (cb && cb.data === 'save' && draft && draft.kind === 'expense') { var ex = Auto.saySave(ctx, { draft: draft }); keep(null); tg_('sendMessage', { chat_id: chat, text: ex.text }); return; }
+      if (cb && cb.data === 'save') {
+        if (!draft) { tg_('sendMessage', { chat_id: chat, text: 'Save karne ko kuch nahi hai. Naya bhejo.' }); return; }
+        tg_('sendChatAction', { chat_id: chat, action: 'upload_document' });
+        var done = save(ctx, { draft: draft });
+        keep(null);
+        Db.flushDirty();
+        var cap = '✅ Bill ' + done.sale.bill_no + ' ban gaya · ₹ ' + Pdf.fmt(done.sale.total) + ' · ' + done.sale.cust_name + (done.auto_in ? '\n⚠️ Phone stock mein nahi tha, purchase chadhana baaki hai.' : '');
+        var sent = false;
+        try {
+          var url = Pdf.generateSale(done.sale, done.lines, done.payments, null);
+          Db.update('Sales', done.sale.id, { pdf_url: url });
+          var fid = Pdf.fileId(url), blob = DriveApp.getFileById(fid).getBlob();
+          var r2 = UrlFetchApp.fetch('https://api.telegram.org/bot' + own_('TG_TOKEN') + '/sendDocument', { method: 'post', payload: { chat_id: chat, caption: cap, document: blob }, muteHttpExceptions: true });
+          sent = r2.getResponseCode() === 200;
+        } catch (e5) { console.error('tg pdf: ' + e5); }
+        if (!sent) tg_('sendMessage', { chat_id: chat, text: cap + '\n(PDF nahi ban paya. App mein Bills se nikaal lein.)' });
+        return;
+      }
+
+      var imgs = [], photo = (msg.photo || []).slice().sort(function (a, b) { return (b.width || 0) - (a.width || 0); })[0], docu = msg.document && /^(image\/|application\/pdf)/.test(msg.document.mime_type || '') ? msg.document : null;
+      var fileId = photo ? photo.file_id : (docu ? docu.file_id : '');
+      if (fileId) {
+        var gf = tg_('getFile', { file_id: fileId });
+        if (gf.ok && gf.result && gf.result.file_path) {
+          var img = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + own_('TG_TOKEN') + '/' + gf.result.file_path, { muteHttpExceptions: true });
+          if (img.getResponseCode() === 200) imgs.push({ data: Utilities.base64Encode(img.getBlob().getBytes()), mime: docu ? docu.mime_type : 'image/jpeg' });
+        }
+      }
+      if (!text && !imgs.length) { tg_('sendMessage', { chat_id: chat, text: 'Photo ya likha hua message bhejo.' }); return; }
+      tg_('sendChatAction', { chat_id: chat, action: 'typing' });
+      // expense ("chai 120 cash"), sawaal ("is mahine vivo kitne bike") aur madad: bill ka draft na chal raha ho tabhi
+      if (text && !imgs.length && Profile.on('ask') && ((draft && draft.kind === 'expense') || (!draft && Auto.looksLike(text)))) {
+        var sy = Auto.say(ctx, { text: text, draft: draft && draft.kind === 'expense' ? draft : null });
+        if (sy.kind === 'expense') { keep(sy.draft); tg_('sendMessage', { chat_id: chat, text: sy.text + (sy.missing.length ? '\n\n❗ ' + sy.missing.join('\n❗ ') : '') + (sy.warnings.length ? '\n\n⚠️ ' + sy.warnings.join('\n⚠️ ') : ''), reply_markup: sy.ready ? { inline_keyboard: [[{ text: '✅ Save', callback_data: 'save' }, { text: '❌ Chhodo', callback_data: 'cancel' }]] } : undefined }); }
+        else if (sy.kind === 'answer') tg_('sendMessage', { chat_id: chat, text: '📊 ' + sy.title + '\n' + sy.big + (sy.sub ? '\n' + sy.sub : '') + (sy.rows.length ? '\n\n' + sy.rows.map(function (r) { return '• ' + r.k + ': ' + r.v + (r.s ? ' (' + r.s + ')' : ''); }).join('\n') : '') });
+        else tg_('sendMessage', { chat_id: chat, text: sy.text });
+        return;
+      }
+      if (draft && draft.kind === 'expense') { draft = null; keep(null); }
+      var res = read(ctx, { text: text, images: imgs, draft: draft });
+      if (res.other) { tg_('sendMessage', { chat_id: chat, text: res.reply }); return; }
+      keep(res.draft);
+      tg_('sendMessage', { chat_id: chat, text: res.text + (res.ready ? '' : '\n\nJo kam hai wo likh kar bhej do.'), reply_markup: res.ready ? { inline_keyboard: [[{ text: '✅ Save · bill banao', callback_data: 'save' }, { text: '❌ Chhodo', callback_data: 'cancel' }]] } : { inline_keyboard: [[{ text: '❌ Chhodo', callback_data: 'cancel' }]] } });
+    } catch (err) {
+      console.error('telegram: ' + (err && err.stack ? err.stack : err));
+      if (chat) { try { tg_('sendMessage', { chat_id: chat, text: '✖ ' + Words.apply(String((err && err.message) || err)).slice(0, 500) }); } catch (e9) { } }
+    } finally { try { Db.flushDirty(); } catch (e8) { } }
+  }
+
+  /** liveSelfTest ke liye: key lagi ho to asli Gemini se ek chhota sandesh padhwa kar dekhta hai (JSON wala tareeka bhi yahin jaancha jaata hai). */
+  function selfTest() {
+    if (!aiKey_()) return 'key abhi nahi lagi (app mein More ▸ Photo se bill ▸ Setup se lagegi)';
+    var j = json_parse_(ai_([{ text: prompt_('Ramesh 9811122233 vivo V50 8/256 mop 24999 cash', null, ['Cash', 'UPI', 'Card']) }], SCHEMA));
+    var it = (j.items || [])[0] || {};
+    if (num_(it.price) !== 24999 || digits_((j.customer || {}).mobile).slice(-10) !== '9811122233') throw new Error('AI ne message galat padha: ' + JSON.stringify(j).slice(0, 200));
+    return 'ok (' + model_() + ')';
+  }
+
+  return { selfTest: selfTest, status: status, config: config, read: read, check: check, save: save, pendingUnit: pendingUnit, adopt: adopt, tgCode: tgCode, tgUnlink: tgUnlink, telegram: telegram, imeiOk: imeiOk, gstinOk: gstinOk, PENDING: PENDING, fromCodes: fromCodes, ai: ai_, json: json_parse_, hasAi: function () { return !!aiKey_(); }, modeFor: modeFor_, key: key_, gb: gb_, clean: clean_, digits: digits_, itemName: itemName_, tgSend: function (chatId, text, extra) { var tok = own_('TG_TOKEN'); if (!tok) return false; var pl = { chat_id: chatId, text: text }; if (extra) Object.keys(extra).forEach(function (k) { pl[k] = extra[k]; }); tg_('sendMessage', pl, tok); return true; }, tgOn: function () { return !!own_('TG_TOKEN'); }, _parse: parseText_, _resolve: resolve_ };
+})();
+
+
+// ===== Auto.gs =====
+/**
+ * Auto — roz ke kaam ko chhota karne wali suvidhayein. Sab "pehle dikhao, phir Save" par chalti hain.
+ *   scan      : camera se mile barcode → phone (stock / yaad se)
+ *   audit     : stock ginti (scan karke milana)
+ *   customer  : mobile ke 4 ank → naam + pichhla bill      · rate : pichhla bika rate
+ *   say       : ek line: expense ("chai 120 cash") · sawaal ("is mahine vivo kitne bike") · madad ("bill cancel kaise")
+ *   reminders : lena-dena, cash, har mahine ke expense, dead stock, GST, Tally
+ *   daily     : raat ka kaam (nightlyJob se): yaad dilana + shaam ka saar Telegram par
+ *   gstr1     : GSTR-1 ki JSON file (portal ke offline tool mein daalne layak)
+ * Seedhi wahi: niyam → yaad → AI. Padhte waqt koi write nahi (software tez rahe); yaad sirf Save par likhi jaati hai.
+ */
+var Auto = (function () {
+  var key_ = function (s) { return Smart.key(s); }, clean_ = function (s, n) { return Smart.clean(s, n); };
+  function day_(d) { return String(d || '').slice(0, 10); }
+  function shift_(dateStr, days) { var d = new Date(dateStr + 'T12:00:00'); d.setDate(d.getDate() + days); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+  function age_(dateStr) { if (!dateStr) return 0; return Math.max(0, Math.round((new Date(today_() + 'T12:00:00') - new Date(day_(dateStr) + 'T12:00:00')) / 864e5)); }
+  function vname_(v, it) { return [(it || {}).brand_name, (it || {}).model_name, (v || {}).variant_name].filter(Boolean).join(' '); }
+  function ctxOf_(ctx) { return ctx || { user: { id: 'system', name: 'System', role: 'owner', permissions: '[]' }, device: 'auto' }; }
+
+  /** { brand, model, ram, storage, colour } → master ka variant id ('' agar nahi). */
+  function findVariant(spec) {
+    if (!spec || !spec.brand || !spec.model) return '';
+    var it = Db.all('Items').filter(function (x) { return String(x.active) !== 'false' && key_(x.brand_name) === key_(spec.brand) && (key_(x.model_name) === key_(spec.model) || (spec.model_no && key_(x.model_no) === key_(spec.model_no))); })[0];
+    if (!it) return '';
+    var want = key_([[Smart.gb(spec.ram), Smart.gb(spec.storage)].filter(Boolean).join('/'), spec.colour].filter(Boolean).join(' '));
+    var vs = Db.all('Variants').filter(function (v) { return v.item_id === it.id && String(v.active) !== 'false'; });
+    var v = vs.filter(function (x) { return key_(x.variant_name) === want; })[0] || (vs.length === 1 && !want ? vs[0] : null);
+    return v ? v.id : '';
+  }
+
+  // ───────────────────────── scan ─────────────────────────
+  /** { groups:[[code…]…] } → har phone: stock mein hai? kaunsa model? (stock → dabbe ka barcode → IMEI ke 8 ank) */
+  function scan(ctx, p) {
+    var items = Smart.fromCodes((p || {}).groups || []), units = Db.all('StockUnits'), V = Db.index('Variants', 'id'), I = Db.index('Items', 'id');
+    var out = items.map(function (it) {
+      var u = units.filter(function (x) { return String(x.imei1) === it.imei1 || String(x.imei2) === it.imei1 || (it.imei2 && (String(x.imei1) === it.imei2 || String(x.imei2) === it.imei2)); })[0];
+      if (u) {
+        var v = V[u.variant_id] || {}, im = I[v.item_id] || {};
+        return { imei1: String(u.imei1), imei2: String(u.imei2 || '') || it.imei2, serial: String(u.serial || '') || it.serial, ean: it.ean, unit_id: u.id, variant_id: u.variant_id, status: u.status, in_stock: u.status === 'In Stock', known: true, name: vname_(v, im), brand: im.brand_name, model: im.model_name, sale_price: num_(v.sale_price) };
+      }
+      var me = it.ean ? Memory.get('ean', it.ean) : null, mt = Memory.get('tac', it.imei1.slice(0, 8)), mm = me || mt;
+      var o = { imei1: it.imei1, imei2: it.imei2, serial: it.serial, ean: it.ean, unit_id: '', variant_id: '', status: '', in_stock: false, known: !!mm, name: '' };
+      if (mm) { o.brand = mm.brand; o.model = mm.model; o.model_no = mm.model_no || ''; if (me) { o.ram = me.ram; o.storage = me.storage; o.colour = me.colour; } o.variant_id = findVariant(o); o.name = Smart.itemName(o); }
+      return o;
+    });
+    return { items: out, found: out.filter(function (x) { return x.in_stock; }).length };
+  }
+
+  // ───────────────────────── stock ginti ─────────────────────────
+  /** { imeis:[…], save } → kya kam hai (stock mein hai par scan nahi hua), kya zyada (scan hua par stock mein nahi). */
+  function audit(ctx, p) {
+    p = p || {};
+    var seen = {}; (p.imeis || []).forEach(function (x) { x = Smart.digits(x); if (x.length === 15) seen[x] = 1; });
+    var units = Db.all('StockUnits').filter(function (u) { return String(u.imei1 || ''); }), V = Db.index('Variants', 'id'), I = Db.index('Items', 'id');
+    var live = units.filter(function (u) { return u.status === 'In Stock'; }), by = {};
+    units.forEach(function (u) { by[String(u.imei1)] = u; if (String(u.imei2 || '')) by[String(u.imei2)] = u; });
+    var nm = function (u) { var v = V[u.variant_id] || {}; return vname_(v, I[v.item_id]); };
+    var hitUnit = {}; Object.keys(seen).forEach(function (x) { if (by[x]) hitUnit[by[x].id] = 1; });
+    var missing = live.filter(function (u) { return !hitUnit[u.id]; }).map(function (u) { return { imei: String(u.imei1), name: nm(u), days: age_(u.in_date), cost: num_(u.landing_cost) }; });
+    var extra = [], done = {};
+    Object.keys(seen).forEach(function (x) {
+      var u = by[x];
+      if (!u) { extra.push({ imei: x, name: '', why: 'Software mein ye IMEI kabhi chadha hi nahi' }); return; }
+      if (done[u.id]) return; done[u.id] = 1;
+      if (u.status !== 'In Stock') { var s = u.sale_id ? Db.byId('Sales', u.sale_id) : null; extra.push({ imei: x, name: nm(u), why: u.status === 'Sold' ? 'Software mein bik chuka hai' + (s ? ' (bill ' + s.bill_no + ', ' + day_(s.date) + ')' : '') : 'Software mein "' + u.status + '" hai' }); }
+    });
+    var res = { expected: live.length, scanned: live.length - missing.length, scanned_all: Object.keys(seen).length, missing: missing.slice(0, 400), extra: extra.slice(0, 400), missing_value: round2_(missing.reduce(function (a, m) { return a + m.cost; }, 0)) };
+    if (p.save) {
+      Auth.require(ctx.user, 'stock');
+      Db.appendRows('StockAudits', [{ id: Db.newId('SA'), date: today_(), scanned: res.scanned, expected: res.expected, missing_json: JSON.stringify(missing.slice(0, 200)), extra_json: JSON.stringify(extra.slice(0, 200)), notes: clean_(p.notes, 200), created_at: nowIso_(), created_by: ctx.user.id }]);
+      Audit.log(ctx.user, 'INSERT', 'StockAudits', today_(), { expected: res.expected, scanned: res.scanned, missing: missing.length, extra: extra.length }, ctx.device);
+      if (missing.length || extra.length) Notify.add({ role: 'owner', title: 'Stock ginti: fark mila', body: missing.length + ' phone kam (₹' + Math.round(res.missing_value) + '), ' + extra.length + ' zyada. ' + ctx.user.name + ' ne ginti ki.', link: '#/audit', kind: 'audit' });
+      res.saved = true;
+    }
+    return res;
+  }
+
+  // ───────────────────────── customer / rate ─────────────────────────
+  /** { q } mobile ke 4+ ank ya naam → purane customer + pichhla bill. */
+  function customer(ctx, p) {
+    var q = String((p || {}).q || '').trim(), dg = q.replace(/\D/g, ''), k = key_(q);
+    if (dg.length < 4 && k.length < 3) return { rows: [] };
+    var parties = Db.all('Parties').filter(function (x) { return String(x.active) !== 'false' && x.type !== 'Supplier' && ((dg.length >= 4 && String(x.mobile || '').indexOf(dg) >= 0) || (dg.length < 4 && key_(x.name).indexOf(k) >= 0)); }).slice(0, 6);
+    if (!parties.length) return { rows: [] };
+    var sales = Db.all('Sales').filter(function (s) { return s.status === 'Active' && s.doc_type !== 'CreditNote'; }), lines = null;
+    return {
+      rows: parties.map(function (pt) {
+        var mine = sales.filter(function (s) { return s.party_id === pt.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), last = mine[0], o = { party_id: pt.id, name: pt.name, mobile: String(pt.mobile || ''), gstin: pt.gstin || '', bills: mine.length, pending: round2_(mine.reduce(function (a, s) { return a + num_(s.pending); }, 0)) };
+        if (last) { lines = lines || Db.all('SaleLines'); o.last = { id: last.id, bill_no: last.bill_no, date: day_(last.date), total: num_(last.total), items: lines.filter(function (l) { return l.sale_id === last.id; }).map(function (l) { return l.description || l.bill_item_name; }).filter(Boolean).slice(0, 3).join(', ') }; }
+        return o;
+      })
+    };
+  }
+  /** { variant_id } → item ka sale price + pichhle 3 bike rate. */
+  function rate(ctx, p) {
+    var v = Db.byId('Variants', (p || {}).variant_id); if (!v) return { sale_price: 0, last: [] };
+    var S = Db.index('Sales', 'id');
+    var last = Db.all('SaleLines').filter(function (l) { return l.variant_id === v.id && S[l.sale_id] && S[l.sale_id].status === 'Active'; }).map(function (l) { return { date: day_(S[l.sale_id].date), rate: num_(l.rate_incl), bill_no: S[l.sale_id].bill_no }; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 3);
+    return { sale_price: num_(v.sale_price), min_price: num_(v.min_price), dealer_price: num_(v.dealer_price), last: last };
+  }
+
+  // ───────────────────────── ek line: expense / sawaal / madad ─────────────────────────
+  var HELP = [
+    ['bill cancel|cancel bill|bill hatana|galat bill', 'Bills ▸ bill kholo ▸ Cancel. (Cancel ki suvidha Console se khulti hai.)', '#/bills'],
+    ['bill edit|bill badal|bill theek', 'Bills ▸ bill kholo ▸ Edit.', '#/bills'],
+    ['naya user|staff jod|login bana|user bana', 'More ▸ Users & permissions ▸ + Naya user.', '#/users'],
+    ['password', 'More ▸ Password badlo.', '#/password'],
+    ['stock dekh|kitna stock|stock kahan', 'Stock screen: brand par tap karke andar jao.', '#/stock'],
+    ['purchase kaise|maal chadha|maal aaya|stock chadha', 'Home ▸ Purchase. Bill ki photo / PDF ho to "Smart Purchase" se.', '#/purchase'],
+    ['gst report|gstr|gst summary', 'More ▸ GST & Locks: mahine ka summary, GSTR-1 ki file.', '#/gst'],
+    ['tally', 'More ▸ Tally XML: date chuno, download karo, Tally mein import karo.', '#/tally'],
+    ['udhar|lena baaki|outstanding|receivable', 'Home ▸ Aana baaki: party par tap karke paisa receive karo.', '#/pending'],
+    ['expense kaise|kharcha kaise', 'Yahin likho: "chai 120 cash". Ya Home ▸ Expense.', '#/expense'],
+    ['scheme|claim', 'More ▸ Kamai ▸ Scheme: naya scheme, claim banao.', '#/schemes'],
+    ['price drop', 'More ▸ Kamai ▸ Price drop.', '#/pricedrop'],
+    ['repair|job card', 'Home ▸ Repair: naya job card.', '#/repair'],
+    ['exchange|purana phone', 'Naya Bill ▸ + Exchange (purana phone).', '#/sale'],
+    ['finance|emi|do number', 'Bill ke payment mein finance company chuno; hisaab More ▸ Finance mein.', '#/finance'],
+    ['telegram', 'Photo se bill ▸ Setup ▸ Telegram: bot ka token lagao, phir "Telegram jodo".', '#/smart'],
+    ['bill ka design|logo|bill format|rang', 'More ▸ Branding: logo, colour, bill ke shabd.', '#/branding'],
+    ['excel|import|purana data', 'More ▸ Upload: kisi bhi format ki Excel / CSV / photo / PDF.', '#/upload'],
+    ['bank statement|bank milan', 'More ▸ Bank statement milao.', '#/bank'],
+    ['2b|itc', 'More ▸ 2B milao: portal ki file daalo.', '#/twob'],
+    ['stock ginti|stock milan|audit', 'More ▸ Stock ginti: saare dabbe scan karo.', '#/audit'],
+    ['seekha|yaad|memory|ai kitni', 'More ▸ Seekha hua: kya yaad hai, AI kitni baar lagi.', '#/memory'],
+    ['notification|ghanti', 'More ▸ Suvidha ▸ Phone par notification.', '#/suvidha'],
+    ['bhasha|language|hindi|english', 'More ▸ Settings ▸ Language.', '#/settings']
+  ];
+  var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  /** Sawaal mein se samay nikaalna. → { from, to, label } ya null */
+  function period_(t) {
+    var td = today_(), m0 = td.slice(0, 7);
+    var monthRange = function (ym) { var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)), last = new Date(y, m, 0).getDate(); return { from: ym + '-01', to: ym + '-' + (last < 10 ? '0' : '') + last }; };
+    var prevYm = function (ym) { var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) - 1; if (m < 1) { m = 12; y--; } return y + '-' + (m < 10 ? '0' : '') + m; };
+    if (/\b(aaj|today)\b/.test(t)) return { from: td, to: td, label: 'Aaj' };
+    if (/\b(parso)\b/.test(t)) return { from: shift_(td, -2), to: shift_(td, -2), label: 'Parso' };
+    if (/\b(kal|yesterday)\b/.test(t)) return { from: shift_(td, -1), to: shift_(td, -1), label: 'Kal' };
+    if (/\b(pichh?le|last|gaye|pichla)\s+(hafte|week|hafta)\b/.test(t)) return { from: shift_(td, -13), to: shift_(td, -7), label: 'Pichhla hafta' };
+    if (/\b(is|this|iss)\s+(hafte|week|hafta)\b|\b7\s*din\b/.test(t)) return { from: shift_(td, -6), to: td, label: 'Pichhle 7 din' };
+    if (/\b(pichh?le|last|gaye|pichla)\s+(mahine|month|mahina)\b/.test(t)) { var r = monthRange(prevYm(m0)); r.label = 'Pichhla mahina'; return r; }
+    if (/\b(is|this|iss)\s+(mahine|month|mahina)\b|\bmtd\b/.test(t)) return { from: m0 + '-01', to: td, label: 'Is mahine' };
+    if (/\b(is|this|iss)\s+(saal|year|sal)\b|\bfy\b/.test(t)) { var y = Number(td.slice(0, 4)), fy = Number(td.slice(5, 7)) >= 4 ? y : y - 1; return { from: fy + '-04-01', to: td, label: 'Is saal (April se)' }; }
+    var dn = /\b(\d{1,3})\s*(din|days?)\b/.exec(t); if (dn) return { from: shift_(td, -(Number(dn[1]) - 1)), to: td, label: 'Pichhle ' + dn[1] + ' din' };
+    for (var i = 0; i < 12; i++) if (new RegExp('\\b' + MONTHS[i]).test(t)) { var yy = Number(td.slice(0, 4)); if (i + 1 > Number(td.slice(5, 7))) yy--; var r2 = monthRange(yy + '-' + (i + 1 < 10 ? '0' : '') + (i + 1)); r2.label = MONTHS[i].charAt(0).toUpperCase() + MONTHS[i].slice(1) + ' ' + yy; return r2; }
+    return null;
+  }
+  /** Sawaal → spec (niyam se). null = samajh nahi aaya. */
+  function askRule_(text) {
+    var t = ' ' + Memory.norm(text) + ' ', spec = { metric: '', group: '', top: 0, brand: '', model: '', who: '' };
+    var per = period_(t); if (per) { spec.from = per.from; spec.to = per.to; spec.label = per.label; }
+    var brand = Db.all('Brands').filter(function (b) { return String(b.active) !== 'false' && t.indexOf(' ' + Memory.norm(b.name) + ' ') >= 0; })[0]; if (brand) spec.brand = brand.name;
+    var item = Db.all('Items').filter(function (x) { return String(x.active) !== 'false' && Memory.norm(x.model_name).length >= 2 && t.indexOf(' ' + Memory.norm(x.model_name) + ' ') >= 0; }).sort(function (a, b) { return String(b.model_name).length - String(a.model_name).length; })[0]; if (item) { spec.model = item.model_name; spec.brand = spec.brand || item.brand_name; }
+    var has = function (re) { return re.test(t); };
+    if (has(/\b(dead|pade hain|pada hai|purana stock|nahi bik|slow)\b/)) spec.metric = 'dead';
+    else if (has(/\b(udhar|udhaar|lena|receivable|aana baaki|baaki hai|outstanding)\b/)) spec.metric = 'udhaar';
+    else if (has(/\b(dena|payable|supplier ko)\b/)) spec.metric = 'payable';
+    else if (has(/\b(margin|profit|munafa|kamai|kamaya|bacha)\b/)) spec.metric = 'margin';
+    else if (has(/\b(expense|expenses|kharcha|kharche|kharch)\b/)) spec.metric = 'expense';
+    else if (has(/\b(purchase|kharid|kharida|maal aaya|khareed)\b/)) spec.metric = 'purchase';
+    else if (has(/\b(stock)\b/) && !has(/\b(bike|bika|biki|sale|becha)\b/)) spec.metric = 'stock';
+    else if (has(/\b(cash|galla)\b/) && has(/\b(kitna|hai|hand)\b/)) spec.metric = 'cash';
+    else if (has(/\b(bike|bika|biki|bikri|sale|sales|becha|beche|bill|bills)\b/)) spec.metric = 'sales';
+    if (!spec.metric) return null;
+    if (has(/\b(sabse zyada|sabse jyada|top|best|highest|sabse)\b/)) spec.top = 5;
+    if (has(/\b(brand wise|brandwise|har brand|brand ke hisaab)\b/)) spec.group = 'brand';
+    else if (has(/\b(model wise|modelwise|har model|kaunsa model|kaun sa model|kaunse model)\b/)) spec.group = 'model';
+    else if (has(/\b(staff|salesman|salesperson|kisne|kaun becha|ladke)\b/)) spec.group = 'staff';
+    else if (has(/\b(din wise|daywise|roz ka|har din|day wise)\b/)) spec.group = 'day';
+    else if (has(/\b(customer|party|kiska|kiski|kis ka|kaun)\b/) && /^(sales|udhaar|payable)$/.test(spec.metric)) spec.group = 'party';
+    if (spec.top && !spec.group) spec.group = /^(udhaar|payable)$/.test(spec.metric) ? 'party' : (spec.metric === 'expense' ? 'head' : 'model');
+    return spec;
+  }
+  /** spec chalana → { title, big, sub, rows:[{k,v,s}], link } */
+  function runSpec(ctx, spec) {
+    var td = today_(), from = spec.from || td.slice(0, 7) + '-01', to = spec.to || td, label = spec.label || 'Is mahine';
+    var inP = function (d) { d = day_(d); return d >= from && d <= to; };
+    var V = Db.index('Variants', 'id'), I = Db.index('Items', 'id'), money = function (n) { return '₹' + Pdf.fmt(Math.round(n)).replace(/\.00$/, ''); };
+    var okItem = function (variantId) { var v = V[variantId] || {}, it = I[v.item_id] || {}; if (spec.brand && key_(it.brand_name) !== key_(spec.brand)) return false; if (spec.model && key_(it.model_name) !== key_(spec.model)) return false; return true; };
+    var what = [spec.brand, spec.model].filter(Boolean).join(' '), out = { title: '', big: '', sub: '', rows: [], link: '' };
+    var group = function (rows, keyFn, valFn, fmt, subFn) { var g = {}; rows.forEach(function (r) { var k = keyFn(r) || '—'; g[k] = g[k] || { k: k, n: 0, c: 0 }; g[k].n += valFn(r); g[k].c++; }); return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, spec.top || 12).map(function (x) { return { k: x.k, v: fmt(x.n), s: subFn ? subFn(x) : '' }; }); };
+    if (spec.metric === 'sales' || spec.metric === 'margin') {
+      if (spec.metric === 'margin' && !Auth.can(ctx.user, 'reports')) throw apiError_('Margin dekhne ki permission nahi hai', 403);
+      var S = {}; Db.all('Sales').forEach(function (s) { if (s.status === 'Active' && s.doc_type !== 'CreditNote' && inP(s.date)) S[s.id] = s; });
+      var lines = Db.all('SaleLines').filter(function (l) { return S[l.sale_id] && l.line_type !== 'Exchange' && (!(spec.brand || spec.model) || okItem(l.variant_id)); });
+      var amt = round2_(lines.reduce(function (a, l) { return a + num_(l.amount); }, 0)), qty = lines.reduce(function (a, l) { return a + num_(l.qty); }, 0), mar = round2_(lines.reduce(function (a, l) { return a + num_(l.taxable) - num_(l.landing_cost) * (num_(l.qty) || 1); }, 0)), bills = {}; lines.forEach(function (l) { bills[l.sale_id] = 1; });
+      out.title = label + ': ' + (what ? what + ' ki ' : '') + (spec.metric === 'margin' ? 'margin' : 'sale');
+      out.big = spec.metric === 'margin' ? money(mar) : qty + ' pcs · ' + money(amt); out.sub = Object.keys(bills).length + ' bill' + (spec.metric === 'margin' ? ' · sale ' + money(amt) : '');
+      var val = spec.metric === 'margin' ? function (l) { return num_(l.taxable) - num_(l.landing_cost) * (num_(l.qty) || 1); } : function (l) { return num_(l.amount); };
+      var sub = function (x) { return x.c + ' pcs'; };
+      if (spec.group === 'brand') out.rows = group(lines, function (l) { return (I[(V[l.variant_id] || {}).item_id] || {}).brand_name; }, val, money, sub);
+      else if (spec.group === 'model') out.rows = group(lines, function (l) { var it = I[(V[l.variant_id] || {}).item_id] || {}; return [it.brand_name, it.model_name].filter(Boolean).join(' ') || l.description; }, val, money, sub);
+      else if (spec.group === 'staff') out.rows = group(lines, function (l) { return S[l.sale_id].salesperson; }, val, money, sub);
+      else if (spec.group === 'day') out.rows = group(lines, function (l) { return day_(S[l.sale_id].date); }, val, money, sub).sort(function (a, b) { return a.k < b.k ? 1 : -1; });
+      else if (spec.group === 'party') out.rows = group(lines, function (l) { return S[l.sale_id].cust_name || 'Walk-in'; }, val, money, sub);
+      out.link = '#/reports';
+    } else if (spec.metric === 'purchase') {
+      var pu = Db.all('Purchases').filter(function (x) { return x.status === 'Active' && x.doc_type !== 'DebitNote' && x.type !== 'OldPhone' && inP(x.bill_date); });
+      out.title = label + ': purchase'; out.big = money(pu.reduce(function (a, x) { return a + num_(x.total); }, 0)); out.sub = pu.length + ' bill';
+      out.rows = group(pu, function (x) { return x.supplier_name; }, function (x) { return num_(x.total); }, money, function (x) { return x.c + ' bill'; }); out.link = '#/purchases';
+    } else if (spec.metric === 'expense') {
+      var ex = Db.all('Expenses').filter(function (x) { return x.status === 'Active' && inP(x.date); });
+      out.title = label + ': expense'; out.big = money(ex.reduce(function (a, x) { return a + num_(x.amount); }, 0)); out.sub = ex.length + ' entry';
+      out.rows = group(ex, function (x) { return x.category; }, function (x) { return num_(x.amount); }, money); out.link = '#/expense';
+    } else if (spec.metric === 'stock' || spec.metric === 'dead') {
+      var dd = num_(Db.setting('dead_days', '60')) || 60;
+      var us = Db.all('StockUnits').filter(function (u) { return u.status === 'In Stock' && okItem(u.variant_id) && (spec.metric !== 'dead' || age_(u.in_date) >= dd); });
+      var showCost = Auth.can(ctx.user, 'reports');
+      out.title = spec.metric === 'dead' ? dd + '+ din se pada stock' + (what ? ' (' + what + ')' : '') : 'Stock' + (what ? ': ' + what : '');
+      out.big = us.length + ' pcs' + (showCost ? ' · ' + money(us.reduce(function (a, u) { return a + num_(u.landing_cost); }, 0)) : '');
+      if (spec.metric === 'dead') out.rows = us.sort(function (a, b) { return age_(b.in_date) - age_(a.in_date); }).slice(0, 15).map(function (u) { var v = V[u.variant_id] || {}; return { k: vname_(v, I[v.item_id]), v: age_(u.in_date) + ' din', s: 'IMEI ' + u.imei1 + (showCost ? ' · bina loss ka rate ' + money(breakEven_(u, I[v.item_id])) : '') }; });
+      else out.rows = group(us, function (u) { var v = V[u.variant_id] || {}, it = I[v.item_id] || {}; return spec.brand || spec.model ? vname_(v, it) : it.brand_name; }, function () { return 1; }, function (n) { return n + ' pcs'; });
+      out.link = '#/stock';
+    } else if (spec.metric === 'udhaar' || spec.metric === 'payable') {
+      var rows = spec.metric === 'udhaar' ? dues_() : Db.all('Purchases').filter(function (x) { return x.status === 'Active' && num_(x.pending) > 0.5; }).map(function (x) { return { name: x.supplier_name, pending: num_(x.pending), days: age_(x.bill_date) }; });
+      out.title = spec.metric === 'udhaar' ? 'Lena baaki (udhar)' : 'Dena baaki (supplier)'; out.big = money(rows.reduce(function (a, x) { return a + x.pending; }, 0));
+      out.rows = group(rows, function (x) { return x.name; }, function (x) { return x.pending; }, money); out.sub = out.rows.length + ' party'; out.link = spec.metric === 'udhaar' ? '#/pending' : '#/purchases';
+    } else if (spec.metric === 'cash') {
+      var cash = Ledger.byName('Cash in Hand'), bal = Journal.balances();
+      out.title = 'Abhi cash / bank'; out.big = money(cash ? bal[cash.id] || 0 : 0); out.sub = 'Cash in hand';
+      out.rows = Ledger.byKind('Bank').map(function (l) { return { k: l.name, v: money(bal[l.id] || 0), s: '' }; }); out.link = '#/accounts';
+    } else throw apiError_('Ye sawaal abhi nahi samjha');
+    return out;
+  }
+  function breakEven_(u, it) { var r = num_(u.bill_gst_rate) || (u.condition === 'Old' ? 0 : num_((it || {}).gst_rate)); return Math.ceil(num_(u.landing_cost) * (1 + r / 100)); }
+  function dues_() {
+    var g = {};
+    Db.all('Sales').forEach(function (s) { if (s.status !== 'Active' || !(num_(s.pending) > 0.5) || s.doc_type === 'CreditNote') return; var k = s.party_id || s.cust_mobile || s.cust_name; var o = g[k] = g[k] || { party_id: s.party_id, name: s.cust_name || 'Customer', mobile: String(s.cust_mobile || ''), pending: 0, days: 0, bills: [] }; o.pending = round2_(o.pending + num_(s.pending)); o.days = Math.max(o.days, age_(s.date)); o.bills.push(s.bill_no); });
+    return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.days - a.days; });
+  }
+  /** Sawaal ka dhaancha (naam, ank hata kar) → yaad ki chaabi. */
+  function askKey_(text, spec) {
+    var t = ' ' + Memory.norm(text) + ' ';
+    if (spec && spec.brand) t = t.replace(' ' + Memory.norm(spec.brand) + ' ', ' <b> ');
+    if (spec && spec.model) t = t.replace(' ' + Memory.norm(spec.model) + ' ', ' <m> ');
+    return t.replace(/\d+/g, '<n>').trim().slice(0, 180);
+  }
+  var ASK_SCHEMA = { type: 'object', properties: { kind: { type: 'string', enum: ['report', 'help', 'expense', 'other'] }, metric: { type: 'string', enum: ['', 'sales', 'margin', 'purchase', 'expense', 'stock', 'dead', 'udhaar', 'payable', 'cash'] }, group: { type: 'string', enum: ['', 'brand', 'model', 'staff', 'day', 'party', 'head'] }, top: { type: 'number' }, brand: { type: 'string' }, model: { type: 'string' }, period: { type: 'string', enum: ['', 'today', 'yesterday', 'last7', 'this_month', 'last_month', 'this_year'] }, help: { type: 'number', description: 'index of the best matching help topic, -1 if none' }, reply: { type: 'string' } }, required: ['kind'] };
+  function periodOf_(code) { var m = { today: 'aaj', yesterday: 'kal', last7: 'is hafte', this_month: 'is mahine', last_month: 'pichhle mahine', this_year: 'is saal' }[code]; return m ? period_(' ' + m + ' ') : null; }
+
+  /** Expense ki ek line padhna. → draft ya null */
+  function expenseRule_(text) {
+    var t = ' ' + String(text || '').toLowerCase().replace(/[,;]+/g, ' ') + ' ';
+    var am = /(?:₹|rs\.?\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(?:\/-|rs|rupaye|rupees|₹)?/.exec(t.replace(/\b\d{1,2}[-\/]\d{1,2}([-\/]\d{2,4})?\b/g, ' ')); if (!am) return null;
+    var amount = num_(am[1].replace(/,/g, '')); if (!(amount > 0)) return null;
+    var rest = t.replace(am[0], ' '), from = null, fromWord = '';
+    var cashLike = Ledger.cashLike();
+    var named = cashLike.filter(function (l) { return l.kind === 'Bank' && rest.indexOf(' ' + String(l.name).toLowerCase() + ' ') >= 0; })[0];
+    if (named) { from = named; rest = rest.replace(String(named.name).toLowerCase(), ' '); }
+    else if (/\b(bank|upi|online|gpay|phonepe|paytm|neft|card)\b/.test(rest)) { from = cashLike.filter(function (l) { return l.kind === 'Bank'; })[0] || null; fromWord = 'bank'; }
+    else if (/\b(cash|nakad|galla)\b/.test(rest)) { from = Ledger.byName('Cash in Hand'); fromWord = 'cash'; }
+    rest = rest.replace(/\b(bank|upi|online|gpay|phonepe|paytm|neft|card|cash|nakad|galla|se|ka|ki|ke|ko|diya|diye|kharcha|expense|me|mein|aaj|paid|bill|bhara|bhari)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!rest || /\d{4,}/.test(rest)) return null;
+    return { amount: amount, words: rest, from_id: from ? from.id : '', from_word: fromWord };
+  }
+  function expenseDraft_(ctx, raw) {
+    var d = { kind: 'expense', amount: round2_(num_(raw.amount)), words: clean_(raw.words, 60), ledger_id: raw.ledger_id || '', head: clean_(raw.head, 60), new_head: false, from_id: raw.from_id || '', notes: clean_(raw.notes, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '')) ? raw.date : today_(), via: /^(rule|memory|ai)$/.test(raw.via) ? raw.via : 'rule' };
+    var heads = Ledger.byKind('Expense'), missing = [], warn = [];
+    var L = d.ledger_id ? heads.filter(function (h) { return h.id === d.ledger_id; })[0] : null;
+    if (!L && d.words) {
+      var mem = Memory.get('exp', key_(d.words));
+      if (mem) { L = heads.filter(function (h) { return h.id === mem.ledger_id; })[0] || null; if (L) { d.via = d.via === 'ai' ? 'ai' : 'memory'; if (!d.from_id && mem.from_id) d.from_id = mem.from_id; } }
+      if (!L) L = heads.filter(function (h) { return key_(h.name) === key_(d.words); })[0] || heads.filter(function (h) { return key_(d.words).length >= 4 && (key_(h.name).indexOf(key_(d.words)) >= 0 || key_(d.words).indexOf(key_(h.name)) >= 0); })[0] || null;
+    }
+    if (!L && d.head) L = heads.filter(function (h) { return key_(h.name) === key_(d.head); })[0] || null;
+    if (L) { d.ledger_id = L.id; d.head = L.name; d.new_head = false; }
+    else { d.ledger_id = ''; d.head = d.head || d.words.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); d.new_head = !!d.head; if (d.head) warn.push('"' + d.head + '" name ka naya expense head banega'); }
+    var from = d.from_id ? Ledger.get(d.from_id) : Ledger.byName('Cash in Hand');
+    if (!d.from_id && from) warn.push('Kahan se diya nahi bataya, Cash maana');
+    d.from_id = from ? from.id : ''; d.from = from ? from.name : '';
+    if (!(d.amount > 0)) missing.push('Kitne ka expense?');
+    if (!d.head) missing.push('Kis cheez ka expense?');
+    if (!Auth.can(ctx.user, 'expense')) missing.push('Aapke login ko expense chadhane ki permission nahi hai');
+    return { kind: 'expense', draft: d, missing: missing, warnings: warn, ready: !missing.length, via: d.via, text: '💸 ' + d.head + ' · ₹' + Pdf.fmt(d.amount) + ' · ' + d.from + (d.notes ? ' · ' + d.notes : '') };
+  }
+  function helpRule_(text) {
+    var t = Memory.norm(text);
+    if (!/\b(kaise|kahan|kaha|how|where|kya karu|karna hai|nahi ho raha|madad|help)\b/.test(t)) return null;
+    for (var i = 0; i < HELP.length; i++) if (HELP[i][0].split('|').some(function (k) { return t.indexOf(k) >= 0; })) return { kind: 'help', text: HELP[i][1], link: HELP[i][2], via: 'rule' };
+    return null;
+  }
+  /**
+   * { text, images:[{mime,data}], draft } → ek hi dabba, teen kaam:
+   *   expense  → { kind:'expense', draft, missing, ready }      (Save: auto.saySave)
+   *   sawaal   → { kind:'answer', title, big, sub, rows, link, ask_key }
+   *   madad    → { kind:'help', text, link }
+   */
+  function say(ctx, p) {
+    p = p || {};
+    var text = clean_(p.text, 500), imgs = (p.images || []).slice(0, 2).filter(function (i) { return i && i.data; });
+    if (!text && !imgs.length) throw apiError_('Kuch likhein');
+    var looksAsk = /\?|\b(kitn[aei]|kaun|kaunsa|kiska|kiski|sabse|batao|dikhao|report|total|kahan|how many|how much|which|show)\b/i.test(text);
+    if (p.draft && p.draft.kind === 'expense' && !imgs.length && !looksAsk && !helpRule_(text)) {       // sudhaar: "bank se", "150 karo", "head bijli"
+      var d0 = JSON.parse(JSON.stringify(p.draft)), fix = expenseRule_(text + ' x') || {}, tt = ' ' + text.toLowerCase() + ' ';
+      if (/\d/.test(text) && fix.amount) d0.amount = fix.amount;
+      if (fix.from_id) d0.from_id = fix.from_id;
+      var hw = tt.replace(/\d[\d,.]*/g, ' ').replace(/\b(bank|upi|online|cash|nakad|se|karo|kar|do|head|ka|hai|nahi|rs)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      if (hw) { d0.words = hw; d0.ledger_id = ''; d0.head = ''; }
+      return expenseDraft_(ctx, d0);
+    }
+    if (imgs.length) {                                                // expense ke bill ki photo
+      if (!Smart.hasAi()) throw apiError_('Photo padhne ke liye AI ki key lagani hogi (Photo se bill ▸ Setup)', 412);
+      var heads = Ledger.byKind('Expense').map(function (h) { return h.name; });
+      var parts = [{ text: 'This is a photo / PDF of an expense bill or receipt of an Indian mobile shop (electricity, rent, courier, tea, repair parts, recharge ...). Return JSON: amount (final total paid, number), vendor (who was paid), date (YYYY-MM-DD if printed, else empty), head (pick the best of: ' + heads.join(', ') + '; or a short new head name), notes (bill no. or one short detail). Never guess an amount you cannot read: use 0. Staff note: ' + JSON.stringify(text) }];
+      imgs.forEach(function (i) { parts.push({ inline_data: { mime_type: /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(i.mime) ? i.mime : 'image/jpeg', data: String(i.data).replace(/^data:[^,]*,/, '') } }); });
+      var a = Smart.json(Smart.ai(parts, { type: 'object', properties: { amount: { type: 'number' }, vendor: { type: 'string' }, date: { type: 'string' }, head: { type: 'string' }, notes: { type: 'string' } }, required: ['amount'] }));
+      var er = expenseRule_(text) || {};
+      return expenseDraft_(ctx, { amount: a.amount, words: '', head: a.head, notes: [a.vendor, a.notes].filter(Boolean).join(' · '), date: a.date, from_id: er.from_id, via: 'ai' });
+    }
+    var hp = helpRule_(text); if (hp) return hp;
+    if (!looksAsk) { var er2 = expenseRule_(text); if (er2) { var ed = expenseDraft_(ctx, er2); if (!ed.draft.new_head || !Smart.hasAi()) return ed; return expenseAi_(ctx, text, er2, ed); } }
+    var spec = askRule_(text), via = 'rule', ak = '';
+    if (!spec) {
+      var probe = askRule_(text + ' sale') || {}; ak = askKey_(text, probe);
+      var mem = Memory.get('ask', ak);
+      if (mem && mem.kind === 'help') return { kind: 'help', text: (HELP[mem.help] || [])[1] || mem.text, link: (HELP[mem.help] || [])[2] || '', via: 'memory' };
+      if (mem && mem.metric) { spec = JSON.parse(JSON.stringify(mem)); spec.brand = probe.brand || ''; spec.model = probe.model || ''; var pr = period_(' ' + Memory.norm(text) + ' ') || periodOf_(mem.period); if (pr) { spec.from = pr.from; spec.to = pr.to; spec.label = pr.label; } via = 'memory'; }
+    }
+    if (!spec) {
+      if (!Smart.hasAi()) return { kind: 'help', text: 'Ye samajh nahi aaya. Aise poochho: "is mahine vivo kitne bike", "sabse zyada udhar kiska", "aaj ka expense". Ya expense likho: "chai 120 cash".', link: '', via: 'rule' };
+      var ai = Smart.json(Smart.ai([{ text: 'You route one short message typed by staff inside the software of an Indian mobile phone shop (Hinglish / Hindi / English). Decide: "report" (a question about the shop\'s numbers), "help" (how to do something in the app), "expense" (they are recording money spent) or "other". For report fill metric, group, top, brand, model, period. For help pick the index of the best topic from this list, -1 if none:\n' + HELP.map(function (h, i) { return i + ': ' + h[0]; }).join('\n') + '\nFor other, put one short helpful Hinglish line in reply.\nToday is ' + today_() + '. Message: ' + JSON.stringify(text) }], ASK_SCHEMA));
+      via = 'ai';
+      if (ai.kind === 'help' && HELP[ai.help]) return { kind: 'help', text: HELP[ai.help][1], link: HELP[ai.help][2], via: 'ai', ask_key: ak, learn: { kind: 'help', help: ai.help } };
+      if (ai.kind === 'expense') { var er3 = expenseRule_(text); if (er3) return expenseAi_(ctx, text, er3, expenseDraft_(ctx, er3)); }
+      if (ai.kind !== 'report' || !ai.metric) return { kind: 'help', text: clean_(ai.reply, 300) || 'Ye samajh nahi aaya. Thoda aur saaf likho.', link: '', via: 'ai' };
+      spec = { metric: ai.metric, group: ai.group || '', top: num_(ai.top), brand: clean_(ai.brand, 40), model: clean_(ai.model, 60), period: ai.period || '' };
+      var pp = period_(' ' + Memory.norm(text) + ' ') || periodOf_(ai.period); if (pp) { spec.from = pp.from; spec.to = pp.to; spec.label = pp.label; }
+    }
+    var ans = runSpec(ctx, spec); ans.kind = 'answer'; ans.via = via;
+    if (via === 'ai') { ans.ask_key = ak; ans.learn = { metric: spec.metric, group: spec.group, top: spec.top, period: spec.period || '' }; }
+    return ans;
+  }
+  function expenseAi_(ctx, text, er, fallback) {
+    try {
+      var heads = Ledger.byKind('Expense').map(function (h) { return h.name; });
+      var a = Smart.json(Smart.ai([{ text: 'Staff of an Indian mobile shop typed an expense in their own words: ' + JSON.stringify(text) + '. The expense heads of the shop are: ' + heads.join(', ') + '. Return JSON { head, notes }: head = the exact name of the best matching head from the list, or a short clean new head name (English, Title Case) when none fits; notes = any detail worth keeping, else empty.' }], { type: 'object', properties: { head: { type: 'string' }, notes: { type: 'string' } }, required: ['head'] }));
+      var out = expenseDraft_(ctx, { amount: er.amount, words: er.words, head: a.head, notes: a.notes, from_id: er.from_id, via: 'ai', ledger_id: (Ledger.byKind('Expense').filter(function (h) { return key_(h.name) === key_(a.head); })[0] || {}).id || '' });
+      out.draft.words = er.words; return out;
+    } catch (e) { return fallback; }
+  }
+  /** Sawaal ka jawab sahi tha → dhaancha yaad (👍 dabane par). */
+  function askLearn(ctx, p) {
+    p = p || {}; if (!p.ask_key || !p.learn) return { ok: false };
+    var l = p.learn, v = l.kind === 'help' ? { kind: 'help', help: num_(l.help), text: (HELP[num_(l.help)] || [])[1] || '' } : { metric: String(l.metric || ''), group: String(l.group || ''), top: num_(l.top), period: String(l.period || ''), text: [l.metric, l.group].filter(Boolean).join(' · ') };
+    Memory.learn('ask', String(p.ask_key).slice(0, 180), v, 'ai'); Memory.flush('');
+    return { ok: true };
+  }
+  function saySave(ctx, p) {
+    var r = expenseDraft_(ctx, (p || {}).draft || {}), d = r.draft;
+    if (!r.ready) throw apiError_('Abhi save nahi ho sakta: ' + r.missing.join(' · '), 422);
+    var out = Accounts.addExpense(ctx, { date: d.date, ledger_id: d.ledger_id || undefined, category: d.ledger_id ? undefined : d.head, amount: d.amount, paid_from_ledger_id: d.from_id, notes: d.notes });
+    var lid = d.ledger_id || (Ledger.byKind('Expense').filter(function (h) { return key_(h.name) === key_(d.head); })[0] || {}).id;
+    if (d.words && lid) Memory.learn('exp', key_(d.words), { ledger_id: lid, from_id: d.from_id, name: d.head }, d.via);
+    Memory.flush(d.via);
+    return { ok: true, expense: out, text: '✅ ' + d.head + ' ₹' + Pdf.fmt(d.amount) + ' (' + d.from + ') chadh gaya' };
+  }
+  /** Telegram / app: ye sandesh bill ka nahi, expense ya sawaal ka lagta hai? */
+  function looksLike(text) {
+    var t = String(text || '');
+    if (/\b\d{15}\b|\b[6-9]\d{9}\b|\b(mop|bill banao|imei)\b/i.test(t)) return false;
+    if (helpRule_(t)) return true;
+    if (/\?|\b(kitn[aei]|kaunsa|kiska|sabse|report|dikhao|batao)\b/i.test(t) && askRule_(t)) return true;
+    var er = expenseRule_(t); if (!er) return false;
+    if (Memory.get('exp', key_(er.words))) return true;
+    return Ledger.byKind('Expense').some(function (h) { return key_(h.name) === key_(er.words) || (key_(er.words).length >= 4 && key_(h.name).indexOf(key_(er.words)) >= 0); }) || /\b(kharcha|expense|chai|nashta|bijli|kiraya|rent|salary|petrol|courier|recharge|safai)\b/i.test(t);
+  }
+
+  // ───────────────────────── yaad dilana ─────────────────────────
+  function recurring_() { try { return Db.all('Recurring').filter(function (r) { return String(r.active) !== 'false'; }); } catch (e) { return []; } }
+  function reminders(ctx) {
+    var td = today_(), ym = td.slice(0, 7), dom = Number(td.slice(8, 10)), out = {};
+    out.dues = dues_().slice(0, 60);
+    out.dues_total = round2_(out.dues.reduce(function (a, x) { return a + x.pending; }, 0));
+    var cash = Ledger.byName('Cash in Hand'); out.cash = { expected: cash ? round2_(Journal.balances()[cash.id] || 0) : 0, can_close: Auth.can(ctx.user, 'accounts') && Profile.on('accounts') };
+    out.recurring = recurring_().map(function (r) { var done = String(r.last_done || '').slice(0, 7) === ym; return { id: r.id, name: r.name, amount: num_(r.amount), day: num_(r.day), ledger_id: r.ledger_id, paid_from_ledger_id: r.paid_from_ledger_id, done: done, due: !done && dom >= num_(r.day) }; });
+    var V = Db.index('Variants', 'id'), I = Db.index('Items', 'id'), dd = num_(Db.setting('dead_days', '60')) || 60, showCost = Auth.can(ctx.user, 'reports');
+    out.dead_days = dd;
+    out.dead = Db.all('StockUnits').filter(function (u) { return u.status === 'In Stock' && String(u.imei1 || '') && age_(u.in_date) >= dd; }).sort(function (a, b) { return age_(b.in_date) - age_(a.in_date); }).slice(0, 40).map(function (u) { var v = V[u.variant_id] || {}; return { imei: String(u.imei1), name: vname_(v, I[v.item_id]), days: age_(u.in_date), sale_price: num_(v.sale_price), no_loss: showCost ? breakEven_(u, I[v.item_id]) : 0 }; });
+    var prev = shift_(ym + '-01', -1).slice(0, 7), lock = Db.findOne('PeriodLocks', 'period', prev);
+    out.gst = { period: prev, filed: !!(lock && String(lock.gstr1_filed) === 'true'), due: dom <= 11, on: Profile.on('gst') };
+    out.tally = { remind: Db.setting('tally_remind', 'off'), on: Profile.on('tally') };
+    out.settings = { tally_remind: Db.setting('tally_remind', 'off'), dead_days: dd, wa_after_save: Db.setting('auto_wa_after_save', 'false') === 'true', tg_digest: Profile.on('tg_digest') };
+    return out;
+  }
+  /** { id?, name, ledger_id|head, amount, paid_from_ledger_id, day, active } */
+  function recurringSave(ctx, p) {
+    Auth.require(ctx.user, 'expense'); p = p || {};
+    var name = clean_(p.name, 60); if (!name) throw apiError_('Name likhein (jaise Kiraya, Salary)');
+    var led = p.ledger_id ? Ledger.get(p.ledger_id) : Ledger.ensure(clean_(p.head || name, 60), 'Expense');
+    var rec = { name: name, ledger_id: led.id, amount: round2_(num_(p.amount)), paid_from_ledger_id: p.paid_from_ledger_id || '', day: Math.min(28, Math.max(1, num_(p.day) || 1)), active: p.active !== false };
+    if (p.id) Db.update('Recurring', p.id, rec); else { rec.id = Db.newId('RC'); rec.last_done = ''; rec.created_at = nowIso_(); Db.appendRows('Recurring', [rec]); }
+    return reminders(ctx);
+  }
+  /** Har mahine wala expense "ho gaya": { id, amount?, paid_from_ledger_id?, skip } */
+  function recurringDone(ctx, p) {
+    var r = Db.byId('Recurring', (p || {}).id); if (!r) throw apiError_('Ye entry nahi mili', 404);
+    if (!p.skip) Accounts.addExpense(ctx, { ledger_id: r.ledger_id, amount: num_(p.amount) || num_(r.amount), paid_from_ledger_id: p.paid_from_ledger_id || r.paid_from_ledger_id || undefined, notes: r.name + ' ' + today_().slice(0, 7) });
+    Db.update('Recurring', r.id, { last_done: today_() });
+    return reminders(ctx);
+  }
+
+  // ───────────────────────── raat ka kaam ─────────────────────────
+  function digestText() {
+    var td = today_(), row = Db.all('Summary_Daily').filter(function (d) { return d.date === td; })[0] || {}, L = [], f = function (n) { return '₹' + Pdf.fmt(Math.round(num_(n))).replace(/\.00$/, ''); };
+    L.push('🌙 ' + Db.setting('shop_name', '') + ' · ' + td);
+    L.push('🧾 Sale: ' + (num_(row.bills) || 0) + ' bill · ' + f(row.sales_total) + (num_(row.margin) ? ' · margin ' + f(row.margin) : ''));
+    var modes = [['Cash', row.cash], ['UPI / bank', row.upi], ['Card', row.card], ['Finance', num_(row.finance_dp) + num_(row.finance_da)], ['Udhar', row.credit]].filter(function (m) { return num_(m[1]) > 0; });
+    if (modes.length) L.push('💳 ' + modes.map(function (m) { return m[0] + ' ' + f(m[1]); }).join(' · '));
+    if (num_(row.purchases)) L.push('📦 Purchase: ' + f(row.purchases));
+    if (num_(row.expenses)) L.push('💸 Expense: ' + f(row.expenses));
+    var cash = Ledger.byName('Cash in Hand'), bal = Journal.balances(); if (cash) L.push('💰 Cash in hand: ' + f(bal[cash.id] || 0));
+    var du = dues_(); if (du.length) L.push('⏳ Lena baaki: ' + f(du.reduce(function (a, x) { return a + x.pending; }, 0)) + ' (' + du.length + ' party' + (du[0].days > 7 ? ', sabse purana ' + du[0].days + ' din' : '') + ')');
+    var todo = [], ym = td.slice(0, 7), dom = Number(td.slice(8, 10));
+    recurring_().forEach(function (r) { if (String(r.last_done || '').slice(0, 7) !== ym && dom >= num_(r.day)) todo.push(r.name + ' dena baaki'); });
+    var dd = num_(Db.setting('dead_days', '60')) || 60, dead = Db.all('StockUnits').filter(function (u) { return u.status === 'In Stock' && String(u.imei1 || '') && age_(u.in_date) >= dd; }).length; if (dead) todo.push(dead + ' phone ' + dd + '+ din se pade hain');
+    try { var pend = Db.all('ReviewQueue').filter(function (q) { return q.status === 'open' && /Kharid baaki|Purchase baaki/.test(q.type); }).length; if (pend) todo.push(pend + ' phone ki purchase chadhana baaki'); } catch (e) { }
+    if (todo.length) L.push('', '📌 Kal ke liye:', todo.map(function (x) { return '• ' + x; }).join('\n'));
+    return L.join('\n');
+  }
+  /** nightlyJob se, har dukaan ke liye ek baar. Kabhi throw nahi karta. */
+  function daily() {
+    var res = [];
+    try {
+      if (Profile.on('reminders')) {
+        var td = today_(), dom = Number(td.slice(8, 10)), ym = td.slice(0, 7), V = Db.index('Variants', 'id'), I = Db.index('Items', 'id');
+        var crossed = Db.all('StockUnits').filter(function (u) { var a = age_(u.in_date); return u.status === 'In Stock' && String(u.imei1 || '') && (a === 60 || a === 90); });
+        if (crossed.length) { Notify.add({ role: 'owner', title: crossed.length + ' phone 60 / 90 din ke ho gaye', body: crossed.slice(0, 4).map(function (u) { var v = V[u.variant_id] || {}; return vname_(v, I[v.item_id]) + ' (' + age_(u.in_date) + ' din, bina loss ₹' + breakEven_(u, I[v.item_id]) + ')'; }).join(' · '), link: '#/remind', kind: 'dead' }); res.push('dead ' + crossed.length); }
+        var due = recurring_().filter(function (r) { return String(r.last_done || '').slice(0, 7) !== ym && dom === num_(r.day); });
+        if (due.length) { Notify.add({ role: 'owner', title: 'Har mahine wala expense', body: due.map(function (r) { return r.name + (num_(r.amount) ? ' ₹' + r.amount : ''); }).join(' · ') + ' dena hai', link: '#/remind', kind: 'recurring' }); res.push('recurring ' + due.length); }
+        if (Profile.on('gst') && dom === 9) { var prev = shift_(ym + '-01', -1).slice(0, 7), lk = Db.findOne('PeriodLocks', 'period', prev); if (!(lk && String(lk.gstr1_filed) === 'true')) Notify.add({ role: 'owner', title: 'GSTR-1 ki date paas hai', body: prev + ' ka GSTR-1 11 date tak bharna hai. File yahan se nikaal lo.', link: '#/gst', kind: 'gst' }); }
+        var tr = Db.setting('tally_remind', 'off');
+        if (Profile.on('tally') && ((tr === 'weekly' && new Date(td + 'T12:00:00').getDay() === 6) || (tr === 'monthly' && dom === 1))) Notify.add({ role: 'owner', title: 'Tally XML', body: 'Tally ka XML download karke import karna hai.', link: '#/tally', kind: 'tally' });
+      }
+    } catch (e) { console.error('auto.daily remind: ' + e); }
+    try {
+      if (Profile.on('tg_digest') && Profile.on('smart') && Smart.tgOn()) {
+        var text = digestText(), U = Db.index('Users', 'id'), sent = 0;
+        Db.all('TgLinks').forEach(function (l) { var u = U[l.user_id]; if (!u || String(u.active) === 'false' || !(u.role === 'owner' || Auth.can(u, 'reports'))) return; try { if (Smart.tgSend(l.chat_id, text)) sent++; } catch (e2) { } });
+        res.push('digest ' + sent);
+      }
+    } catch (e) { console.error('auto.daily digest: ' + e); }
+    return res.join(', ');
+  }
+
+  // ───────────────────────── GSTR-1 JSON ─────────────────────────
+  /** { period:'YYYY-MM' } → GST portal ke offline tool wali JSON. File karne se pehle tool mein khol kar ank mila lena hai. */
+  function gstr1(ctx, p) {
+    Auth.require(ctx.user, 'gst');
+    var period = String((p || {}).period || today_().slice(0, 7)); if (!/^\d{4}-\d{2}$/.test(period)) throw apiError_('Period format: YYYY-MM');
+    var gstin = String(Db.setting('shop_gstin', '')).toUpperCase(); if (!Smart.gstinOk(gstin)) throw apiError_('Pehle Settings mein shop ka sahi GSTIN bharein');
+    var home = gstin.slice(0, 2), r2 = function (n) { return Math.round(num_(n) * 100) / 100; }, dmy = function (d) { d = day_(d); return d.slice(8, 10) + '-' + d.slice(5, 7) + '-' + d.slice(0, 4); };
+    var docs = Db.all('Sales').filter(function (s) { return String(s.date).slice(0, 7) === period && s.template !== 'RetailPlain'; });
+    var live = docs.filter(function (s) { return s.status === 'Active'; }), LBY = {};
+    var ids = {}; live.forEach(function (s) { ids[s.id] = 1; });
+    Db.all('SaleLines').forEach(function (l) { if (ids[l.sale_id] && l.line_type !== 'Exchange') (LBY[l.sale_id] = LBY[l.sale_id] || []).push(l); });
+    var pos = function (s) { var c = String(s.cust_gstin || '').slice(0, 2) || String(s.cust_state || '').replace(/\D/g, '').slice(0, 2) || home; return c.length === 1 ? '0' + c : c; };
+    var itms = function (s, inter) { var g = {}; (LBY[s.id] || []).forEach(function (l) { var k = num_(l.gst_rate); g[k] = g[k] || { tx: 0, c: 0, sg: 0, i: 0 }; g[k].tx += num_(l.taxable); g[k].c += num_(l.cgst); g[k].sg += num_(l.sgst); g[k].i += num_(l.igst); }); return Object.keys(g).map(function (k, n) { var d = { txval: r2(g[k].tx), rt: Number(k), csamt: 0 }; if (inter) d.iamt = r2(g[k].i); else { d.camt = r2(g[k].c); d.samt = r2(g[k].sg); } return { num: n + 1, itm_det: d }; }); };
+    var b2b = {}, b2cl = {}, b2cs = {}, cdnr = {}, cdnur = [], hsn = {};
+    live.forEach(function (s) {
+      var ps = pos(s), inter = ps !== home, isCn = s.doc_type === 'CreditNote', sg = isCn ? -1 : 1, hasG = Smart.gstinOk(String(s.cust_gstin || '').toUpperCase());
+      (LBY[s.id] || []).forEach(function (l) { var k = (l.hsn || '') + '|' + num_(l.gst_rate), h = hsn[k] = hsn[k] || { hsn_sc: String(l.hsn || ''), rt: num_(l.gst_rate), qty: 0, txval: 0, iamt: 0, camt: 0, samt: 0 }; h.qty += sg * (num_(l.qty) || 1); h.txval += sg * num_(l.taxable); h.iamt += sg * num_(l.igst); h.camt += sg * num_(l.cgst); h.samt += sg * num_(l.sgst); });
+      if (isCn) {
+        var note = { ntty: 'C', nt_num: String(s.bill_no), nt_dt: dmy(s.date), val: r2(s.total), pos: ps, rchrg: 'N', inv_typ: 'R', itms: itms(s, inter) };
+        if (hasG) (cdnr[s.cust_gstin] = cdnr[s.cust_gstin] || []).push(note);
+        else if (inter && num_(s.total) > 100000) { note.typ = 'B2CL'; cdnur.push(note); }
+        else (LBY[s.id] || []).forEach(function (l) { var k = ps + '|' + num_(l.gst_rate), o = b2cs[k] = b2cs[k] || { pos: ps, rt: num_(l.gst_rate), inter: inter, tx: 0, c: 0, sg: 0, i: 0 }; o.tx -= num_(l.taxable); o.c -= num_(l.cgst); o.sg -= num_(l.sgst); o.i -= num_(l.igst); });
+        return;
+      }
+      if (hasG) (b2b[String(s.cust_gstin).toUpperCase()] = b2b[String(s.cust_gstin).toUpperCase()] || []).push({ inum: String(s.bill_no), idt: dmy(s.date), val: r2(s.total), pos: ps, rchrg: 'N', inv_typ: 'R', itms: itms(s, inter) });
+      else if (inter && num_(s.total) > 100000) (b2cl[ps] = b2cl[ps] || []).push({ inum: String(s.bill_no), idt: dmy(s.date), val: r2(s.total), itms: itms(s, true) });
+      else (LBY[s.id] || []).forEach(function (l) { var k = ps + '|' + num_(l.gst_rate), o = b2cs[k] = b2cs[k] || { pos: ps, rt: num_(l.gst_rate), inter: inter, tx: 0, c: 0, sg: 0, i: 0 }; o.tx += num_(l.taxable); o.c += num_(l.cgst); o.sg += num_(l.sgst); o.i += num_(l.igst); });
+    });
+    var out = { gstin: gstin, fp: period.slice(5, 7) + period.slice(0, 4), version: 'GST3.2.1', hash: 'hash' };
+    if (Object.keys(b2b).length) out.b2b = Object.keys(b2b).map(function (c) { return { ctin: c, inv: b2b[c] }; });
+    if (Object.keys(b2cl).length) out.b2cl = Object.keys(b2cl).map(function (c) { return { pos: c, inv: b2cl[c] }; });
+    var cs = Object.keys(b2cs).map(function (k) { var o = b2cs[k], d = { sply_ty: o.inter ? 'INTER' : 'INTRA', pos: o.pos, typ: 'OE', txval: r2(o.tx), rt: o.rt, csamt: 0 }; if (o.inter) d.iamt = r2(o.i); else { d.camt = r2(o.c); d.samt = r2(o.sg); } return d; }).filter(function (d) { return d.txval; });
+    if (cs.length) out.b2cs = cs;
+    if (Object.keys(cdnr).length) out.cdnr = Object.keys(cdnr).map(function (c) { return { ctin: String(c).toUpperCase(), nt: cdnr[c] }; });
+    if (cdnur.length) out.cdnur = cdnur;
+    var hs = Object.keys(hsn).map(function (k, n) { var h = hsn[k]; return { num: n + 1, hsn_sc: h.hsn_sc, desc: '', uqc: 'NOS', qty: r2(h.qty), rt: h.rt, txval: r2(h.txval), iamt: r2(h.iamt), camt: r2(h.camt), samt: r2(h.samt), csamt: 0 }; });
+    if (hs.length) out.hsn = { data: hs };
+    // document ki ginti: har series ka pehla / aakhri number, kitne bane, kitne cancel
+    var series = {}; docs.forEach(function (s) { var k = (s.doc_type === 'CreditNote' ? 'C|' : 'I|') + (s.series || ''); (series[k] = series[k] || []).push(s); });
+    var inv = [], crn = [];
+    Object.keys(series).forEach(function (k) { var rows = series[k].sort(function (a, b) { return String(a.created_at || a.date) < String(b.created_at || b.date) ? -1 : 1; }), cancel = rows.filter(function (s) { return s.status !== 'Active'; }).length, d = { from: String(rows[0].bill_no), to: String(rows[rows.length - 1].bill_no), totnum: rows.length, cancel: cancel, net_issue: rows.length - cancel }; (k.charAt(0) === 'C' ? crn : inv).push(d); });
+    var dd = []; if (inv.length) dd.push({ doc_num: 1, docs: inv.map(function (d, n) { d.num = n + 1; return d; }) }); if (crn.length) dd.push({ doc_num: 5, docs: crn.map(function (d, n) { d.num = n + 1; return d; }) });
+    if (dd.length) out.doc_issue = { doc_det: dd };
+    var sum = Reports.gstSummary(ctx, { period: period });
+    var missHsn = hs.filter(function (h) { return !h.hsn_sc; }).length, warn = [];
+    if (missHsn) warn.push(missHsn + ' line ka HSN khaali hai: item master mein HSN bhar kar file dobara nikaalo');
+    live.forEach(function (s) { if (s.cust_gstin && !Smart.gstinOk(String(s.cust_gstin).toUpperCase())) warn.push('Bill ' + s.bill_no + ' ka GSTIN galat hai, wo B2C mein gaya'); });
+    return { file_name: 'GSTR1_' + gstin + '_' + out.fp + '.json', json: JSON.stringify(out), counts: { b2b: live.filter(function (s) { return s.doc_type !== 'CreditNote' && Smart.gstinOk(String(s.cust_gstin || '').toUpperCase()); }).length, b2c: sum.b2c.count, credit_notes: sum.credit_notes.count, hsn: hs.length }, totals: sum.totals, warnings: warn.slice(0, 12) };
+  }
+
+  return { scan: scan, audit: audit, customer: customer, rate: rate, say: say, saySave: saySave, askLearn: askLearn, looksLike: looksLike, reminders: reminders, recurringSave: recurringSave, recurringDone: recurringDone, daily: daily, digestText: digestText, gstr1: gstr1, findVariant: findVariant, runSpec: runSpec, age: age_, vname: vname_, _askRule: askRule_, _expenseRule: expenseRule_, HELP: HELP };
+})();
+
+
+// ===== AutoDocs.gs =====
+/**
+ * AutoDocs — file / photo / PDF se entry. Excel aur CSV browser mein hi khulte hain (bina AI); photo aur PDF AI padhti hai.
+ *   buy*    : supplier ke bill ki photo / PDF / e-invoice QR → purchase ka draft → Save
+ *   bank*   : bank statement (Excel / CSV / PDF / photo) → hamari entry se milaan, jo nahi mili unki entry
+ *   twoB    : GST portal ki 2B file (JSON / Excel) → purchase par apne aap tick
+ *   doc*    : GST certificate, scheme circular, price list, purani list, IMEI list, finance statement
+ *   import* : kisi bhi format ki Excel / CSV → column pehchano (yaad), phir wahi purana Import
+ * Har cheez pehle dikhti hai, Save / Apply user dabata hai. Jo user ne pakka kiya wahi yaad mein jaata hai.
+ */
+var AutoDocs = (function () {
+  var key_ = function (s) { return Smart.key(s); }, clean_ = function (s, n) { return Smart.clean(s, n); };
+  function parts_(prompt, imgs) {
+    var parts = [{ text: prompt }];
+    (imgs || []).slice(0, 6).forEach(function (i) { if (i && i.data) parts.push({ inline_data: { mime_type: /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(i.mime) ? i.mime : 'image/jpeg', data: String(i.data).replace(/^data:[^,]*,/, '') } }); });
+    return parts;
+  }
+  function needAi_() { if (!Smart.hasAi()) throw apiError_('Photo / PDF padhne ke liye AI ki key lagani hogi (Photo se bill ▸ Setup). Excel / CSV bina AI ke chalti hai.', 412); }
+  /** Kisi bhi tarah likhi tareekh → YYYY-MM-DD ('' agar samajh na aaye). Excel ka serial number bhi. */
+  function date_(v) {
+    if (v === undefined || v === null || v === '') return '';
+    if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v))) { var n = Number(v); if (n > 20000 && n < 80000) { var d = new Date(Math.round((n - 25569) * 864e5)); return d.toISOString().slice(0, 10); } }
+    var s = String(v).trim(), m;
+    if ((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(s))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    if ((m = /^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2,4})/.exec(s))) { var y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+    if ((m = /^(\d{1,2})[-\/. ]([A-Za-z]{3})[A-Za-z]*[-\/. ,]+(\d{2,4})/.exec(s))) { var mi = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2].toLowerCase()); if (mi >= 0) { var y2 = m[3].length === 2 ? '20' + m[3] : m[3]; return y2 + '-' + ('0' + (mi + 1)).slice(-2) + '-' + ('0' + m[1]).slice(-2); } }
+    return '';
+  }
+  function amt_(v) { if (typeof v === 'number') return v; var s = String(v === undefined || v === null ? '' : v).replace(/[₹,\s]/g, ''); var neg = /^\(.*\)$/.test(s) || /dr$/i.test(s) || /^-/.test(s); var n = parseFloat(s.replace(/[^\d.]/g, '')); return isNaN(n) ? 0 : (neg ? -n : n); }
+  /** Table (rows ki list) mein header wali row dhoondhna: jis row mein sabse zyada jaane-pehchane shabd hon. */
+  function headerRow_(table, words) {
+    var best = -1, score = 0;
+    (table || []).slice(0, 40).forEach(function (r, i) { var s = 0; (r || []).forEach(function (c) { var k = key_(c); if (k && k.length < 40 && words.some(function (w) { return k.indexOf(w) >= 0; })) s++; }); if (s > score) { score = s; best = i; } });
+    return score >= 2 ? best : -1;
+  }
+  function sig_(row) { return (row || []).map(function (c) { return key_(c).slice(0, 14); }).filter(Boolean).join(',').slice(0, 170); }
+  function col_(head, alts, taken) { for (var a = 0; a < alts.length; a++) for (var i = 0; i < head.length; i++) { if (taken && taken[i]) continue; var k = key_(head[i]); if (k && (k === alts[a] || (alts[a].length >= 4 && k.indexOf(alts[a]) >= 0))) { if (taken) taken[i] = 1; return i; } } return -1; }
+
+  // ═════════════════════ Smart Purchase ═════════════════════
+  var BUY_SCHEMA = {
+    type: 'object', properties: {
+      supplier: { type: 'object', properties: { name: { type: 'string' }, gstin: { type: 'string' }, address: { type: 'string' } } },
+      bill_no: { type: 'string' }, bill_date: { type: 'string', description: 'YYYY-MM-DD' }, has_gst: { type: 'boolean' },
+      lines: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'item description exactly as printed' }, hsn: { type: 'string' }, qty: { type: 'number' }, rate: { type: 'number', description: 'price of ONE unit before GST' }, taxable: { type: 'number' }, gst_rate: { type: 'number' }, brand: { type: 'string' }, model: { type: 'string' }, ram: { type: 'string' }, storage: { type: 'string' }, colour: { type: 'string' }, imeis: { type: 'array', items: { type: 'string' } } } } },
+      total: { type: 'number', description: 'grand total of the invoice including GST' }, note: { type: 'string' }
+    }, required: ['lines']
+  };
+  function b64url_(s) {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/'); var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', bytes = [], buf = 0, bits = 0;
+    for (var i = 0; i < s.length; i++) { var v = abc.indexOf(s.charAt(i)); if (v < 0) continue; buf = (buf << 6) | v; bits += 6; if (bits >= 8) { bits -= 8; bytes.push((buf >> bits) & 255); } }
+    var out = ''; for (var j = 0; j < bytes.length; j++) out += '%' + ('0' + bytes[j].toString(16)).slice(-2);
+    try { return decodeURIComponent(out); } catch (e) { return ''; }
+  }
+  /** GST e-invoice ka QR (signed JWT) → { gstin, buyer, bill_no, bill_date, total, hsn, irn } ya null. */
+  function einvoice(qr) {
+    var t = String(qr || '').trim().split('.'); if (t.length < 2) return null;
+    try {
+      var pl = JSON.parse(b64url_(t[1])), d = typeof pl.data === 'string' ? JSON.parse(pl.data) : (pl.data || pl);
+      if (!d || !(d.SellerGstin || d.DocNo)) return null;
+      return { gstin: String(d.SellerGstin || '').toUpperCase(), buyer: String(d.BuyerGstin || '').toUpperCase(), bill_no: String(d.DocNo || ''), bill_date: date_(d.DocDt), total: num_(d.TotInvVal), items: num_(d.ItemCnt), hsn: String(d.MainHsnCode || ''), irn: String(d.Irn || '') };
+    } catch (e) { return null; }
+  }
+  function supplierKey_(d) { return (d.supplier.party_id || d.supplier.gstin || key_(d.supplier.name)).toString(); }
+  /** Bill par likhe naam se hamara item: 1) yaad (is supplier ka wahi naam) 2) brand/model/RAM/rang seedha 3) shabdon ka mel. */
+  function matchLine_(d, l) {
+    var mem = Memory.get('supitem', supplierKey_(d) + '|' + key_(l.name));
+    if (mem && Db.byId('Variants', mem.variant_id)) return { id: mem.variant_id, via: 'memory' };
+    var direct = Auto.findVariant(l.item || {}); if (direct) return { id: direct, via: 'rule' };
+    var toks = Memory.norm(l.name).split(' ').filter(function (w) { return w.length >= 2 || /\d/.test(w); }); if (toks.length < 2) return null;
+    var I = Db.index('Items', 'id'), best = null, bestS = 0, tie = false;
+    Db.all('Variants').forEach(function (v) {
+      if (String(v.active) === 'false') return; var it = I[v.item_id]; if (!it || String(it.active) === 'false') return;
+      var hay = ' ' + Memory.norm([it.brand_name, it.model_name, it.model_no, v.variant_name].join(' ')) + ' ', hayK = key_(hay), need = Memory.norm(it.model_name).split(' ');
+      if (!need.every(function (w) { return toks.indexOf(w) >= 0 || key_(l.name).indexOf(key_(it.model_name)) >= 0; })) return;
+      var s = 0; toks.forEach(function (w) { if (hay.indexOf(' ' + w + ' ') >= 0) s += 2; else if (w.length >= 3 && hayK.indexOf(w) >= 0) s += 1; });
+      var rs = /(\d{1,2})\s*(?:gb)?\s*[\/+]\s*(\d{2,4})/i.exec(l.name); if (rs && key_(v.variant_name).indexOf(rs[1] + rs[2]) === 0) s += 4; else if (rs) s -= 3;
+      if (s > bestS) { bestS = s; best = v; tie = false; } else if (s === bestS) tie = true;
+    });
+    return best && bestS >= 6 && !tie ? { id: best.id, via: 'rule' } : null;
+  }
+  function buyNorm_(raw) {
+    raw = raw || {}; var s = raw.supplier || {};
+    return {
+      type: raw.type === 'NoGST' ? 'NoGST' : 'GST',
+      supplier: { party_id: clean_(s.party_id, 40), name: clean_(s.name, 80), gstin: clean_(s.gstin, 15).toUpperCase().replace(/\s/g, ''), address: clean_(s.address, 200) },
+      bill_no: clean_(raw.bill_no, 40), bill_date: date_(raw.bill_date), total_bill: round2_(num_(raw.total_bill !== undefined ? raw.total_bill : raw.total)), irn: clean_(raw.irn, 80), note: clean_(raw.note, 200),
+      via: /^(rule|memory|ai)$/.test(raw.via) ? raw.via : 'rule',
+      lines: (raw.lines || []).slice(0, 60).map(function (l) {
+        l = l || {}; var it = l.item || l, qty = Math.max(0, Math.round(num_(l.qty))) || 1, rate = round2_(num_(l.rate) || (num_(l.taxable) ? num_(l.taxable) / qty : 0));
+        var im = {}, imeis = []; (l.imeis || []).forEach(function (x) { x = Smart.digits(typeof x === 'string' ? x : (x || {}).imei1); if (x.length === 15 && !im[x]) { im[x] = 1; imeis.push(x); } });
+        return { name: clean_(l.name, 120), hsn: clean_(l.hsn, 10).replace(/\D/g, ''), qty: qty, rate: rate, gst_rate: l.gst_rate === undefined || l.gst_rate === '' ? '' : num_(l.gst_rate), variant_id: clean_(l.variant_id, 40), picked: l.picked === true, item: { brand: clean_(it.brand, 40), model: clean_(it.model, 60), ram: Smart.gb(it.ram), storage: Smart.gb(it.storage), colour: clean_(it.colour, 40) }, imeis: imeis };
+      }).filter(function (l) { return l.name || l.variant_id || l.item.model; })
+    };
+  }
+  function buyResolve_(ctx, raw) {
+    var d = buyNorm_(raw), missing = [], warn = [];
+    if (!Auth.can(ctx.user, 'purchase')) missing.push('Aapke login ko purchase chadhane ki permission nahi hai');
+    // supplier
+    var parties = Db.all('Parties').filter(function (x) { return String(x.active) !== 'false'; }), pt = null;
+    if (d.supplier.gstin && !Smart.gstinOk(d.supplier.gstin)) { warn.push('Supplier ka GSTIN ' + d.supplier.gstin + ' sahi nahi lag raha, ek baar bill se mila lein'); }
+    if (d.supplier.party_id) pt = parties.filter(function (x) { return x.id === d.supplier.party_id; })[0];
+    if (!pt && d.supplier.gstin) pt = parties.filter(function (x) { return x.gstin && String(x.gstin).toUpperCase() === d.supplier.gstin; })[0];
+    if (!pt && d.supplier.name) pt = parties.filter(function (x) { return x.type !== 'Customer' && key_(x.name) === key_(d.supplier.name); })[0];
+    if (pt) { d.supplier.party_id = pt.id; d.supplier.name = pt.name; d.supplier.gstin = String(pt.gstin || '') || d.supplier.gstin; d.supplier.is_new = false; }
+    else { d.supplier.party_id = ''; d.supplier.is_new = !!d.supplier.name; if (!d.supplier.name) missing.push('Supplier kaun hai?'); else warn.push('"' + d.supplier.name + '" naya supplier banega'); }
+    if (!d.bill_no) missing.push('Supplier ka bill number?');
+    if (!d.bill_date) { d.bill_date = today_(); warn.push('Bill ki date nahi mili, aaj ki lagi'); }
+    if (d.bill_date > today_()) missing.push('Bill ki date aage ki hai');
+    if (d.bill_no && d.supplier.party_id) { var dup = Db.all('Purchases').filter(function (x) { return x.status === 'Active' && x.supplier_id === d.supplier.party_id && key_(x.supplier_bill_no) === key_(d.bill_no); })[0]; if (dup) missing.push('Ye bill pehle chadh chuka hai (' + dup.pur_no + ', ' + String(dup.bill_date).slice(0, 10) + ')'); }
+    // lines
+    var V = Db.index('Variants', 'id'), I = Db.index('Items', 'id'), needImei = Db.setting('require_imei', 'true') === 'true', defRate = num_(Db.setting('gst_rate_default', '18')), seen = {}, mem = 0;
+    var inStock = {}; Db.all('StockUnits').forEach(function (u) { if (u.status === 'In Stock' && String(u.purchase_id || '')) { inStock[String(u.imei1)] = 1; } });
+    if (!d.lines.length) missing.push('Bill mein kaunsa maal hai? Photo / PDF bhejein ya line jodein');
+    var taxable = 0, tax = 0;
+    d.lines.forEach(function (l, n) {
+      var tag = 'Line ' + (n + 1) + (l.name ? ' (' + l.name.slice(0, 30) + ')' : '') + ': ';
+      var v = l.variant_id ? V[l.variant_id] : null;
+      if (!v) { var m = matchLine_(d, l); if (m) { v = V[m.id]; if (m.via === 'memory') mem++; } }
+      if (v) { var it = I[v.item_id] || {}; l.variant_id = v.id; l.item_name = Auto.vname(v, it); l.new_item = false; l.serial = it.item_type !== 'Quantity'; if (!l.hsn) l.hsn = String(it.hsn || ''); if (l.gst_rate === '') l.gst_rate = d.type === 'GST' ? (num_(it.gst_rate) || defRate) : 0; }
+      else if (l.item.brand && l.item.model) { l.variant_id = ''; l.new_item = true; l.serial = true; l.item_name = Smart.itemName(l.item); warn.push(tag + '"' + l.item_name + '" naya item banega'); if (l.gst_rate === '') l.gst_rate = d.type === 'GST' ? defRate : 0; }
+      else { l.variant_id = ''; l.new_item = false; l.item_name = ''; missing.push(tag + 'hamara kaunsa item hai? "Badlo" se chunein'); if (l.gst_rate === '') l.gst_rate = d.type === 'GST' ? defRate : 0; }
+      if (d.type !== 'GST') l.gst_rate = 0;
+      if (!(l.rate > 0)) missing.push(tag + 'rate kitna hai?');
+      if (l.serial && needImei && l.imeis.length !== l.qty) missing.push(tag + l.qty + ' IMEI chahiye, ' + l.imeis.length + ' mile. Scan karein');
+      l.imeis.forEach(function (x) { if (seen[x]) missing.push(tag + 'IMEI ' + x + ' do baar hai'); seen[x] = 1; if (inStock[x]) missing.push(tag + 'IMEI ' + x + ' pehle se stock mein hai'); else if (!Smart.imeiOk(x)) warn.push(tag + 'IMEI ' + x + ' ka aakhri ank mel nahi khata'); });
+      var tx = round2_(l.qty * l.rate); taxable += tx; tax += round2_(tx * num_(l.gst_rate) / 100);
+    });
+    d.taxable = round2_(taxable); d.tax = round2_(tax); d.total = round2_(taxable + tax);
+    if (d.total_bill > 0 && Math.abs(d.total_bill - d.total) > 1.5) warn.push('Bill par total ₹' + Pdf.fmt(d.total_bill) + ' likha hai, line jod kar ₹' + Pdf.fmt(d.total) + ' aa raha hai. Rate / qty ek baar dekh lein');
+    if (mem && d.via !== 'ai') d.via = 'memory';
+    var text = ['🏪 ' + (d.supplier.name || '?') + (d.supplier.gstin ? ' · ' + d.supplier.gstin : ''), '🧾 Bill ' + (d.bill_no || '?') + ' · ' + d.bill_date].concat(d.lines.map(function (l) { return '📦 ' + (l.item_name || l.name) + ' × ' + l.qty + ' @ ₹' + Pdf.fmt(l.rate) + (l.serial ? ' · IMEI ' + l.imeis.length + '/' + l.qty : ''); }), ['Σ ₹' + Pdf.fmt(d.total) + (d.tax ? ' (GST ₹' + Pdf.fmt(d.tax) + ')' : '')]).join('\n');
+    return { draft: d, missing: missing, warnings: warn, ready: !missing.length, total: d.total, via: d.via, text: text };
+  }
+  /** { images:[{mime,data}] (photo ya PDF), qr (e-invoice QR ka text), text, draft } */
+  function buyRead(ctx, p) {
+    p = p || {};
+    var imgs = (p.images || []).filter(function (i) { return i && i.data; }), prev = p.draft ? buyNorm_(p.draft) : null, raw = prev || { supplier: {}, lines: [] }, via = prev ? prev.via : 'rule';
+    var q = p.qr ? einvoice(p.qr) : null;
+    if (p.qr && !q) throw apiError_('Ye e-invoice ka QR nahi lag raha. Bill par chhapa bada QR scan karein, ya bill ki photo bhejein');
+    if (imgs.length) {
+      needAi_();
+      var ai = Smart.json(Smart.ai(parts_('These are photos / a PDF of ONE purchase invoice received by an Indian mobile phone shop from its supplier (distributor). Read it carefully and return JSON. Rules: copy GSTIN, invoice number, HSN and IMEI numbers exactly as printed; an IMEI has 15 digits; never guess characters you cannot read. "rate" is the price of one unit BEFORE GST (if only a GST-inclusive rate is printed, divide it out). For each line also split the description into brand, model (marketing name without brand), ram and storage (GB, digits only) and colour when you can. IMEIs printed under a line belong to that line. Ignore freight / round-off unless it is a real line with HSN. has_gst is false only for a bill without any GST. Staff note: ' + JSON.stringify(clean_(p.text, 300)), imgs), BUY_SCHEMA));
+      raw = { type: ai.has_gst === false ? 'NoGST' : 'GST', supplier: ai.supplier || {}, bill_no: ai.bill_no, bill_date: ai.bill_date, total: ai.total, note: ai.note, lines: (ai.lines || []).map(function (l) { return { name: l.name, hsn: l.hsn, qty: l.qty, rate: l.rate, taxable: l.taxable, gst_rate: l.gst_rate, item: { brand: l.brand, model: l.model, ram: l.ram, storage: l.storage, colour: l.colour }, imeis: l.imeis || [] }; }) };
+      if (prev && prev.lines.length && !raw.lines.length) raw.lines = prev.lines;
+      via = 'ai';
+    }
+    if (q) { raw.supplier = raw.supplier || {}; if (q.gstin) raw.supplier.gstin = q.gstin; if (q.bill_no) raw.bill_no = q.bill_no; if (q.bill_date) raw.bill_date = q.bill_date; if (q.total) raw.total = q.total; raw.total_bill = q.total || raw.total_bill; raw.irn = q.irn; raw.type = 'GST'; }
+    if (!imgs.length && !q && !prev) throw apiError_('Bill ki photo / PDF bhejein ya e-invoice ka QR scan karein');
+    raw.via = via;
+    return buyResolve_(ctx, raw);
+  }
+  function buyCheck(ctx, p) { return buyResolve_(ctx, (p || {}).draft || {}); }
+  function buySave(ctx, p) {
+    var r = buyResolve_(ctx, (p || {}).draft || {}), d = r.draft;
+    if (!r.ready) throw apiError_('Purchase abhi nahi chadh sakti: ' + r.missing.join(' · '), 422);
+    d.lines.forEach(function (l) { if (!l.variant_id) { var made = Masters.saveItem(ctx, { brand_name: l.item.brand, model_name: l.item.model, category: 'Phone', hsn: l.hsn, gst_rate: l.gst_rate, variants: [{ ram: l.item.ram, storage: l.item.storage, colour: l.item.colour }] }, false); l.variant_id = made.variants[0].id; } });
+    var out = Purchase.create(ctx, {
+      type: d.type, supplier: d.supplier.party_id ? { party_id: d.supplier.party_id } : { name: d.supplier.name, gstin: d.supplier.gstin, address: d.supplier.address, state_code: d.supplier.gstin ? d.supplier.gstin.slice(0, 2) : '' },
+      supplier_bill_no: d.bill_no, bill_date: d.bill_date, entry_date: today_(),
+      bill_lines: d.lines.map(function (l) { return { bill_item_name: l.name || l.item_name, hsn: l.hsn, qty: l.qty, rate: l.rate, gst_rate: l.gst_rate }; }),
+      receipt_lines: d.lines.map(function (l, i) { return { bill_line_idx: i, variant_id: l.variant_id, qty: l.qty, rate: l.rate, imeis: l.imeis.map(function (x) { return { imei1: x }; }) }; }),
+      payments: [], notes: 'Smart Purchase' + (d.irn ? ' · IRN ' + d.irn.slice(0, 20) : '')
+    });
+    d.supplier.party_id = out.purchase.supplier_id;
+    d.lines.forEach(function (l) { if (l.name) Memory.learn('supitem', supplierKey_(d) + '|' + key_(l.name), { variant_id: l.variant_id, name: l.name + ' → ' + (l.item_name || '') }, d.via); l.imeis.forEach(function (x, n) { if (n === 0) { var v = Db.byId('Variants', l.variant_id), it = v ? Db.byId('Items', v.item_id) : null; if (it && it.item_type !== 'Quantity') Memory.learn('tac', x.slice(0, 8), { brand: it.brand_name, model: it.model_name, model_no: it.model_no || '' }, d.via); } }); });
+    Memory.flush(d.via);
+    return { ok: true, purchase: Masters.strip(out.purchase), units: out.units, adopted: out.adopted, via: d.via };
+  }
+
+  // ═════════════════════ Bank statement ═════════════════════
+  function bankKey_(narr) {
+    var s = String(narr || '').toLowerCase(), vpa = /([a-z0-9._-]{3,})@[a-z]{2,}/.exec(s);
+    if (vpa) return vpa[0].slice(0, 60);
+    var w = s.replace(/[^a-z ]+/g, ' ').split(' ').filter(function (x) { return x.length >= 3 && !/^(upi|neft|imps|rtgs|ref|txn|trf|transfer|payment|from|the|ltd|pvt|bank|inb|mob|pos|atm|chq|cheque|credit|debit|paid|via|utr|cms|ach|nach)$/.test(x); });
+    return w.slice(0, 3).join(' ').slice(0, 60);
+  }
+  function bankRows_(p) {
+    if (p.table && p.table.length) {
+      var t = p.table, hr = headerRow_(t, ['date', 'narration', 'description', 'particular', 'remark', 'debit', 'credit', 'withdraw', 'deposit', 'amount', 'balance']);
+      if (hr < 0) throw apiError_('Is file mein statement ki header wali line nahi mili (Date, Narration, Debit, Credit). Bank se Excel / CSV wala statement download karein');
+      var head = t[hr], mem = Memory.get('cols', 'bank|' + sig_(head)), taken = {}, m = mem || {};
+      if (!mem) { m.date = col_(head, ['txndate', 'transactiondate', 'date', 'valuedate'], taken); m.narr = col_(head, ['narration', 'description', 'particulars', 'transactionremarks', 'remarks', 'details'], taken); m.debit = col_(head, ['withdrawalamt', 'withdrawal', 'debit', 'dr'], taken); m.credit = col_(head, ['depositamt', 'deposit', 'credit', 'cr'], taken); m.amount = m.debit < 0 && m.credit < 0 ? col_(head, ['amount', 'txnamount'], taken) : -1; m.drcr = m.amount >= 0 ? col_(head, ['drcr', 'crdr', 'type'], taken) : -1; }
+      if (m.date < 0 || m.narr < 0 || (m.debit < 0 && m.credit < 0 && m.amount < 0)) throw apiError_('Statement ke column nahi pehchane gaye. Date, Narration aur Debit / Credit wale column chahiye');
+      var rows = [];
+      t.slice(hr + 1).forEach(function (r) {
+        var dt = date_(r[m.date]); if (!dt) return;
+        var a = m.amount >= 0 ? Math.abs(amt_(r[m.amount])) * (/d/i.test(String(r[m.drcr] || '')) || amt_(r[m.amount]) < 0 ? -1 : 1) : (Math.abs(amt_(r[m.credit])) - Math.abs(amt_(r[m.debit])));
+        if (!a) return; rows.push({ date: dt, narration: clean_(r[m.narr], 160), amount: round2_(a) });
+      });
+      return { rows: rows, cols: m, sig: 'bank|' + sig_(head), via: mem ? 'memory' : 'rule' };
+    }
+    var imgs = (p.images || []).filter(function (i) { return i && i.data; });
+    if (!imgs.length) throw apiError_('Bank statement ki file daalein (Excel, CSV, PDF ya photo)');
+    needAi_();
+    var ai = Smart.json(Smart.ai(parts_('This is a bank account statement (PDF or photos) of an Indian shop. Return JSON { rows: [ { date: "YYYY-MM-DD", narration, debit, credit } ] } with EVERY transaction line in order. debit = money out (withdrawal), credit = money in (deposit); use 0 for the empty one. Copy narration text as printed (shortened to 120 characters). Do not include opening / closing balance lines. Never invent rows.', imgs), { type: 'object', properties: { rows: { type: 'array', items: { type: 'object', properties: { date: { type: 'string' }, narration: { type: 'string' }, debit: { type: 'number' }, credit: { type: 'number' } } } } }, required: ['rows'] }));
+    return { rows: (ai.rows || []).map(function (r) { return { date: date_(r.date), narration: clean_(r.narration, 160), amount: round2_(Math.abs(num_(r.credit)) - Math.abs(num_(r.debit))) }; }).filter(function (r) { return r.date && r.amount; }), via: 'ai' };
+  }
+  function lineKey_(r) { return r.date + '|' + r.amount + '|' + key_(r.narration).slice(0, 40); }
+  /** { ledger_id, table | images } → har line: mili (hamari entry se) · ho chuki · nayi (sujhaav ke saath) */
+  function bankRead(ctx, p) {
+    Auth.require(ctx.user, 'accounts'); p = p || {};
+    var banks = Ledger.byKind('Bank'), bank = p.ledger_id ? Ledger.get(p.ledger_id) : banks[0];
+    if (!bank) throw apiError_('Pehle Accounts mein bank account banayein');
+    var got = bankRows_(p), rows = got.rows.slice(0, 600);
+    var done = {}; Db.all('BankLines').forEach(function (b) { if (b.ledger_id === bank.id) done[b.key] = b; });
+    var usedJe = {}; Object.keys(done).forEach(function (k) { if (done[k].ref_type === 'JE') usedJe[done[k].ref_id] = 1; });
+    var jes = Db.all('JournalEntries').filter(function (j) { return j.ledger_id === bank.id && String(j.reversed) !== 'true'; });
+    var dd = function (a, b) { return Math.abs((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5); };
+    var parties = Db.index('Parties', 'id'), heads = Db.index('Ledgers', 'id'), memHits = 0;
+    var out = rows.map(function (r, i) {
+      var k = lineKey_(r), o = { i: i, date: r.date, narration: r.narration, amount: r.amount, key: k, status: 'new' };
+      if (done[k]) { o.status = 'done'; return o; }
+      var cand = jes.filter(function (j) { if (usedJe[j.id]) return false; var a = r.amount > 0 ? num_(j.dr) : num_(j.cr); return Math.abs(a - Math.abs(r.amount)) <= 0.5 && dd(String(j.date).slice(0, 10), r.date) <= 3; }).sort(function (a, b) { return dd(String(a.date).slice(0, 10), r.date) - dd(String(b.date).slice(0, 10), r.date); })[0];
+      if (cand) { usedJe[cand.id] = 1; o.status = 'matched'; o.je_id = cand.id; o.match = (cand.ref_no || cand.ref_type) + ' · ' + String(cand.date).slice(0, 10) + (cand.narration ? ' · ' + String(cand.narration).slice(0, 50) : ''); return o; }
+      var bk = bankKey_(r.narration), mem = bk ? Memory.get('bank', bk) : null;
+      if (mem && mem.action === 'party' && parties[mem.party_id]) { o.suggest = { action: 'party', party_id: mem.party_id, name: parties[mem.party_id].name }; memHits++; }
+      else if (mem && mem.action === 'expense' && heads[mem.ledger_id] && r.amount < 0) { o.suggest = { action: 'expense', ledger_id: mem.ledger_id, name: heads[mem.ledger_id].name }; memHits++; }
+      else if (mem && (mem.action === 'cash' || mem.action === 'ignore')) { o.suggest = { action: mem.action, name: mem.action === 'cash' ? 'Cash jama / nikala' : 'Chhodo' }; memHits++; }
+      else if (/\b(cash dep|cash wd|atm|self|cash withdrawal|cash deposit)\b/i.test(r.narration)) o.suggest = { action: 'cash', name: 'Cash jama / nikala' };
+      return o;
+    });
+    return { ledger_id: bank.id, ledger: bank.name, banks: banks.map(function (b) { return { id: b.id, name: b.name }; }), lines: out, via: got.via === 'ai' ? 'ai' : (memHits ? 'memory' : got.via), cols: got.cols || null, sig: got.sig || '',
+      counts: { all: out.length, matched: out.filter(function (x) { return x.status === 'matched'; }).length, done: out.filter(function (x) { return x.status === 'done'; }).length, fresh: out.filter(function (x) { return x.status === 'new'; }).length },
+      heads: Ledger.byKind('Expense').map(function (l) { return { id: l.id, name: l.name }; }) };
+  }
+  /** { ledger_id, sig, cols, via, lines:[{date,narration,amount,key,action:'match'|'expense'|'party'|'cash'|'ignore', je_id, ledger_id, head, party_id}] } */
+  function bankApply(ctx, p) {
+    Auth.require(ctx.user, 'accounts'); p = p || {};
+    var bank = Ledger.get(p.ledger_id); if (!bank) throw apiError_('Bank account chunein');
+    var cash = Ledger.byName('Cash in Hand'), modes = Db.all('PaymentModes').filter(function (m) { return String(m.active) !== 'false' && m.kind === 'Bank'; }), mode = modes.filter(function (m) { return m.ledger_name === bank.name; })[0] || modes[0];
+    var seen = {}; Db.all('BankLines').forEach(function (b) { if (b.ledger_id === bank.id) seen[b.key] = 1; });
+    var res = { ok: 0, errors: [], made: [] }, recs = [];
+    (p.lines || []).slice(0, 300).forEach(function (l) {
+      try {
+        var amount = round2_(num_(l.amount)), abs = Math.abs(amount), date = date_(l.date), k = l.key || lineKey_({ date: date, amount: amount, narration: l.narration });
+        if (seen[k] || !abs || !date) return;
+        var rec = { id: Db.newId('BL'), ledger_id: bank.id, date: date, amount: amount, narration: clean_(l.narration, 160), key: k, status: l.action, ref_type: '', ref_id: '', created_at: nowIso_(), created_by: ctx.user.id }, bk = bankKey_(l.narration);
+        if (l.action === 'match') { rec.ref_type = 'JE'; rec.ref_id = l.je_id || ''; }
+        else if (l.action === 'ignore') { if (bk && l.remember) Memory.learn('bank', bk, { action: 'ignore', name: 'Chhodo' }, 'rule'); }
+        else if (l.action === 'expense') {
+          if (amount > 0) throw new Error('Paisa aaya hai, ye expense nahi ho sakta');
+          var e = Accounts.addExpense(ctx, { date: date, ledger_id: l.ledger_id || undefined, category: l.ledger_id ? undefined : clean_(l.head, 60), amount: abs, paid_from_ledger_id: bank.id, notes: clean_(l.narration, 100) });
+          rec.ref_type = 'Expense'; rec.ref_id = (e && (e.id || (e.expense || {}).id)) || '';
+          var lid = l.ledger_id || (Ledger.byKind('Expense').filter(function (h) { return key_(h.name) === key_(l.head); })[0] || {}).id;
+          if (bk && lid) Memory.learn('bank', bk, { action: 'expense', ledger_id: lid, name: (Ledger.get(lid) || {}).name }, 'rule');
+        } else if (l.action === 'party') {
+          if (!mode) throw new Error('Bank wala payment mode nahi mila (Settings ▸ Payment modes)');
+          var pt = Db.byId('Parties', l.party_id); if (!pt) throw new Error('Party chunein');
+          var s = Outstanding.settle(ctx, { side: amount > 0 ? 'Receivable' : 'Payable', party_id: pt.id, date: date, mode_id: mode.id, amount: abs, auto: true, notes: 'Bank statement: ' + clean_(l.narration, 80) });
+          rec.ref_type = 'Settle'; rec.ref_id = (s && (s.payment_id || (s.payment || {}).id)) || '';
+          if (bk) Memory.learn('bank', bk, { action: 'party', party_id: pt.id, name: pt.name }, 'rule');
+        } else if (l.action === 'cash') {
+          if (!cash) throw new Error('Cash in Hand ledger nahi mila');
+          Accounts.contra(ctx, amount > 0 ? { from_ledger_id: cash.id, to_ledger_id: bank.id, amount: abs, date: date, notes: 'Cash jama · ' + clean_(l.narration, 60) } : { from_ledger_id: bank.id, to_ledger_id: cash.id, amount: abs, date: date, notes: 'Cash nikala · ' + clean_(l.narration, 60) });
+          rec.ref_type = 'Contra'; if (bk) Memory.learn('bank', bk, { action: 'cash', name: 'Cash jama / nikala' }, 'rule');
+        } else return;
+        recs.push(rec); seen[k] = 1; res.ok++; if (l.action !== 'match' && l.action !== 'ignore') res.made.push(l.action);
+      } catch (e) { res.errors.push(String(l.date).slice(0, 10) + ' ₹' + l.amount + ': ' + e.message); }
+    });
+    if (recs.length) Db.appendRows('BankLines', recs);
+    if (p.sig && p.cols && p.via !== 'ai') Memory.learn('cols', String(p.sig), p.cols, 'rule');
+    Memory.flush(res.made.length ? (p.via === 'ai' ? 'ai' : (p.via === 'memory' ? 'memory' : 'rule')) : '');
+    return res;
+  }
+
+  // ═════════════════════ 2B milaan ═════════════════════
+  function billKey_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0+/, ''); }
+  /** { json (portal ki 2B JSON ka text) | table (Excel ki B2B sheet), apply } */
+  function twoB(ctx, p) {
+    Auth.require(ctx.user, 'gst'); p = p || {};
+    var inv = [];
+    if (p.json) {
+      var j; try { j = typeof p.json === 'string' ? JSON.parse(p.json) : p.json; } catch (e) { throw apiError_('Ye 2B ki JSON file nahi lag rahi'); }
+      var doc = ((j.data || j).docdata || (j.data || j)) || {};
+      (doc.b2b || []).forEach(function (s) { (s.inv || []).forEach(function (x) { inv.push({ gstin: String(s.ctin || '').toUpperCase(), name: s.trdnm || '', no: String(x.inum || ''), date: date_(x.dt), total: num_(x.val), taxable: num_(x.txval) }); }); });
+    } else if (p.table && p.table.length) {
+      var t = p.table, hr = headerRow_(t, ['gstin', 'invoicenumber', 'invoiceno', 'invoicedate', 'invoicevalue', 'taxablevalue', 'tradename']);
+      if (hr < 0) throw apiError_('Is sheet mein 2B ke column nahi mile. Portal ki 2B Excel ki "B2B" sheet ya JSON file daalein');
+      var head = t[hr].map(function (c, i) { return key_(c) || key_((t[hr + 1] || [])[i]); }), c = { g: col_(head, ['gstinofsupplier', 'gstin']), n: col_(head, ['tradelegalname', 'tradename', 'legalname']), no: col_(head, ['invoicenumber', 'invoiceno']), d: col_(head, ['invoicedate']), v: col_(head, ['invoicevalue']), tx: col_(head, ['taxablevalue']) };
+      if (c.g < 0 || c.no < 0) throw apiError_('GSTIN aur Invoice number wale column nahi mile');
+      t.slice(hr + 1).forEach(function (r) { var g = String(r[c.g] || '').toUpperCase().replace(/\s/g, ''); if (!/^\d{2}[A-Z0-9]{13}$/.test(g) || !r[c.no]) return; inv.push({ gstin: g, name: c.n >= 0 ? String(r[c.n] || '') : '', no: String(r[c.no]), date: c.d >= 0 ? date_(r[c.d]) : '', total: c.v >= 0 ? amt_(r[c.v]) : 0, taxable: c.tx >= 0 ? amt_(r[c.tx]) : 0 }); });
+    } else throw apiError_('GST portal se 2B ki file (JSON ya Excel) daalein');
+    if (!inv.length) throw apiError_('File mein koi B2B bill nahi mila');
+    var P = Db.index('Parties', 'id'), period = String(p.period || ''), mine = Db.all('Purchases').filter(function (x) { return x.status === 'Active' && x.type === 'GST' && x.doc_type !== 'DebitNote'; }), by = {};
+    mine.forEach(function (x) { var g = String((P[x.supplier_id] || {}).gstin || '').toUpperCase(); by[g + '|' + billKey_(x.supplier_bill_no)] = x; });
+    var ok = [], diff = [], only2b = [], hit = {};
+    inv.forEach(function (x) {
+      var pu = by[x.gstin + '|' + billKey_(x.no)];
+      if (!pu) { only2b.push(x); return; }
+      hit[pu.id] = 1;
+      var row = { id: pu.id, pur_no: pu.pur_no, supplier: pu.supplier_name, no: x.no, date: x.date, total_2b: x.total, total: num_(pu.total), already: String(pu.reconciled_2b) === 'true' };
+      if (x.total && Math.abs(x.total - num_(pu.total)) > 2) diff.push(row); else ok.push(row);
+    });
+    var months = {}; inv.forEach(function (x) { if (x.date) months[x.date.slice(0, 7)] = 1; });
+    var onlyBooks = mine.filter(function (x) { return !hit[x.id] && String(x.reconciled_2b) !== 'true' && (period ? String(x.bill_date).slice(0, 7) === period : months[String(x.bill_date).slice(0, 7)]); }).map(function (x) { return { id: x.id, pur_no: x.pur_no, supplier: x.supplier_name, no: x.supplier_bill_no, date: String(x.bill_date).slice(0, 10), total: num_(x.total) }; });
+    var applied = 0;
+    if (p.apply) { var todo = ok.filter(function (r) { return !r.already; }); if (todo.length) { Db.updateMany('Purchases', todo.map(function (r) { return { id: r.id, patch: { reconciled_2b: true, updated_at: nowIso_(), updated_by: ctx.user.id } }; })); Audit.log(ctx.user, 'LOCK', 'Purchases', '2B', { ticked: todo.length, bills: todo.slice(0, 40).map(function (r) { return r.pur_no; }).join(',') }, ctx.device); applied = todo.length; todo.forEach(function (r) { r.already = true; }); } }
+    return { in_file: inv.length, ok: ok, diff: diff, only_2b: only2b.slice(0, 200), only_books: onlyBooks.slice(0, 200), applied: applied, to_tick: ok.filter(function (r) { return !r.already; }).length };
+  }
+
+  // ═════════════════════ kuch bhi upload ═════════════════════
+  var IMPORT_ALTS = {
+    Parties: [['type', 'partytype', 'group', 'under'], ['name', 'partyname', 'party', 'customername', 'customer', 'ledger', 'accountname'], ['mobile', 'mobileno', 'phone', 'contact', 'mob'], ['gstin', 'gstno', 'gstnumber', 'gst'], ['address', 'city', 'add'], ['openingbalance', 'opening', 'closingbalance', 'balance', 'outstanding', 'due']],
+    Items: [['brand', 'company', 'make'], ['model', 'modelname', 'itemname', 'productname', 'item', 'product', 'description', 'name'], ['category', 'type', 'group'], ['ram'], ['storage', 'rom', 'memory'], ['colour', 'color'], ['saleprice', 'sellingprice', 'mop', 'salerate', 'price', 'rate', 'mrp'], ['minprice', 'minimum'], ['hsn', 'hsncode', 'hsnsac'], ['gst', 'gstrate', 'tax', 'taxrate']],
+    OpeningStock: [['brand', 'company', 'make'], ['model', 'modelname', 'itemname', 'productname', 'item', 'product', 'description', 'name'], ['ram'], ['storage', 'rom', 'memory'], ['colour', 'color'], ['imei1', 'imei', 'imeino', 'serialno', 'serial'], ['imei2'], ['landingcost', 'landing', 'cost', 'purchaserate', 'purchaseprice', 'purrate', 'dp', 'rate'], ['qty', 'quantity', 'stock', 'closingstock'], ['condition'], ['supplier', 'vendor', 'party'], ['billitemname'], ['hsn', 'hsncode']],
+    OpeningBalances: [['ledger', 'account', 'name', 'particulars'], ['type', 'group'], ['amount', 'balance', 'closing', 'opening'], ['partner', 'username']]
+  };
+  var BRANDS = ['samsung', 'vivo', 'oppo', 'realme', 'xiaomi', 'redmi', 'mi', 'poco', 'apple', 'iphone', 'oneplus', 'motorola', 'moto', 'nokia', 'infinix', 'tecno', 'itel', 'lava', 'iqoo', 'nothing', 'google', 'honor', 'jio', 'micromax', 'boat', 'noise', 'jbl'];
+  /** "vivo Y21 4/128 Black" → { brand, model, ram, storage, colour } */
+  function splitItem(name) {
+    var s = String(name || '').replace(/\s+/g, ' ').trim(), o = { brand: '', model: '', ram: '', storage: '', colour: '' };
+    var rs = /\(?\b(\d{1,2})\s*(?:gb)?\s*[\/+]\s*(\d{2,4})\s*(?:gb)?\b\)?/i.exec(s), tail = '';
+    if (rs) { o.ram = rs[1]; o.storage = rs[2]; tail = s.slice(rs.index + rs[0].length).replace(/^[\s,\-()]+|[\s,\-()]+$/g, ''); s = s.slice(0, rs.index).trim(); }
+    var w = s.split(' '), known = Db.all('Brands').map(function (b) { return String(b.name).toLowerCase(); }).concat(BRANDS);
+    if (w.length > 1 && known.indexOf(w[0].toLowerCase()) >= 0) { o.brand = w[0].toLowerCase() === 'iphone' ? 'Apple' : w[0]; if (w[0].toLowerCase() !== 'iphone') w.shift(); }
+    o.model = w.join(' ').replace(/[\s,\-]+$/, ''); o.colour = tail.slice(0, 30);
+    return o;
+  }
+  function importGuess_(sheet, head) { var taken = {}; return IMPORT_ALTS[sheet].map(function (alts) { return col_(head, alts, taken); }); }
+  /** { table, sheet? } → { sheet, header_row, headers, map:[har template column ke liye file ka column ya -1], columns, preview, via } */
+  function importMap(ctx, p) {
+    Auth.require(ctx.user, 'settings'); p = p || {};
+    var t = p.table || []; if (t.length < 2) throw apiError_('File khaali hai');
+    var all = []; Object.keys(IMPORT_ALTS).forEach(function (s) { IMPORT_ALTS[s].forEach(function (a) { all = all.concat(a); }); });
+    var hr = p.header_row >= 0 && p.header_row !== undefined && p.header_row !== '' ? num_(p.header_row) : headerRow_(t, all); if (hr < 0) hr = 0;
+    var head = t[hr] || [], tpl = Import.template(ctx), sheet = tpl[p.sheet] ? p.sheet : '', via = 'rule', map = null;
+    if (!sheet) {
+      var hk = head.map(key_).join(' ');
+      if (/imei|serial/.test(hk)) sheet = 'OpeningStock'; else if (/gstin|mobile|phone|party|customer|supplier/.test(hk) && !/model|brand|item|product/.test(hk)) sheet = 'Parties'; else if (/model|brand|item|product/.test(hk)) sheet = 'Items'; else sheet = 'Parties';
+    }
+    var mem = Memory.get('cols', sheet + '|' + sig_(head));
+    if (mem && mem.map && mem.map.length === tpl[sheet].columns.length) { map = mem.map; via = 'memory'; }
+    else {
+      map = importGuess_(sheet, head);
+      var must = sheet === 'Parties' ? [1] : (sheet === 'OpeningBalances' ? [0, 2] : [1]);
+      if (must.some(function (i) { return map[i] < 0; }) && Smart.hasAi()) {
+        try {
+          var ai = Smart.json(Smart.ai([{ text: 'Map the columns of a spreadsheet exported from the old software of an Indian mobile shop to our import template. Template columns (in order): ' + JSON.stringify(tpl[sheet].columns) + '. File header: ' + JSON.stringify(head) + '. Three sample rows: ' + JSON.stringify(t.slice(hr + 1, hr + 4)) + '. Return JSON { map: [ ... ] } with exactly ' + tpl[sheet].columns.length + ' numbers: for each template column the 0-based index of the matching file column, or -1 when the file has none. A single "item name" column that holds brand + model + RAM/storage together maps to Model.' }], { type: 'object', properties: { map: { type: 'array', items: { type: 'number' } } }, required: ['map'] }));
+          if (ai.map && ai.map.length === tpl[sheet].columns.length) { map = ai.map.map(function (x) { x = Math.round(num_(x)); return x >= 0 && x < head.length ? x : -1; }); via = 'ai'; }
+        } catch (e) { }
+      }
+    }
+    return { sheet: sheet, sheets: Object.keys(tpl), header_row: hr, headers: head.map(function (c) { return String(c === undefined || c === null ? '' : c); }), columns: tpl[sheet].columns, map: map, via: via, rows: Math.max(0, t.length - hr - 1), preview: convert_(sheet, t.slice(hr + 1, hr + 6), map) };
+  }
+  function convert_(sheet, rows, map) {
+    var cell = function (r, i) { var c = map[i]; var v = c >= 0 ? r[c] : ''; return v === undefined || v === null ? '' : String(v).trim(); };
+    var out = [];
+    rows.forEach(function (r) {
+      if (!r || !r.some(function (c) { return String(c === undefined || c === null ? '' : c).trim(); })) return;
+      var o = map.map(function (c, i) { return cell(r, i); });
+      if (sheet === 'Items' || sheet === 'OpeningStock') {
+        var iRam = sheet === 'Items' ? 3 : 2, iSto = iRam + 1, iCol = iRam + 2;
+        if (!o[0] || /\d\s*[\/+]\s*\d/.test(o[1])) { var sp = splitItem(o[1]); o[0] = o[0] || sp.brand; if (sp.model) o[1] = sp.model; o[iRam] = o[iRam] || sp.ram; o[iSto] = o[iSto] || sp.storage; o[iCol] = o[iCol] || sp.colour; }
+        if (sheet === 'OpeningStock') { o[5] = o[5].replace(/\D/g, ''); o[6] = o[6].replace(/\D/g, ''); o[7] = String(Math.abs(amt_(o[7])) || ''); if (!o[10]) o[10] = 'Opening Stock'; }
+        if (sheet === 'Items') o[6] = String(Math.abs(amt_(o[6])) || '');
+      }
+      if (sheet === 'Parties') { o[2] = o[2].replace(/\D/g, '').slice(-10); o[3] = o[3].toUpperCase().replace(/\s/g, ''); if (!o[0]) o[0] = 'Customer'; if (o[5]) { var a = amt_(o[5]); if (/cr\b/i.test(cell(r, 5))) a = -Math.abs(a); o[5] = String(a || ''); } }
+      out.push(o);
+    });
+    return out;
+  }
+  /** { sheet, table, header_row, map, dry_run } → wahi purana Import.run. Asli run par column ka mel yaad ho jaata hai. */
+  function importRun(ctx, p) {
+    Auth.require(ctx.user, 'settings'); p = p || {};
+    var tpl = Import.template(ctx); if (!tpl[p.sheet]) throw apiError_('Kya import karna hai, chunein');
+    var t = p.table || [], hr = num_(p.header_row), map = (p.map || []).map(function (x) { return x === '' || x === null || x === undefined ? -1 : Math.round(num_(x)); });
+    if (map.length !== tpl[p.sheet].columns.length) throw apiError_('Column ka mel adhoora hai');
+    var rows = convert_(p.sheet, t.slice(hr + 1), map);
+    var out = Import.run(ctx, { sheet: p.sheet, rows: rows, dry_run: !!p.dry_run });
+    if (!p.dry_run) { Memory.learn('cols', p.sheet + '|' + sig_(t[hr]), { map: map, text: p.sheet + ': ' + (t[hr] || []).slice(0, 5).join(', ') }, p.via === 'ai' ? 'ai' : 'rule'); Memory.flush(p.via === 'ai' ? 'ai' : (p.via === 'memory' ? 'memory' : 'rule')); }
+    out.rows = rows.length;
+    return out;
+  }
+
+  var DOC = {
+    gst_cert: { prompt: 'This is a GST registration certificate or a GST portal screenshot of an Indian business. Return JSON: trade_name, legal_name, gstin (15 characters, exactly as printed), address (principal place of business, one line), state_code (first two digits of the GSTIN).', schema: { type: 'object', properties: { trade_name: { type: 'string' }, legal_name: { type: 'string' }, gstin: { type: 'string' }, address: { type: 'string' }, state_code: { type: 'string' } }, required: ['gstin'] } },
+    scheme: { prompt: 'This is a scheme / offer circular sent by a mobile phone brand or distributor to retailers in India. Return JSON: name (short scheme name), brand, party (who gives the scheme: brand or distributor name), from_date and to_date (YYYY-MM-DD), type ("sellout" = on phones sold to customers / activations by tertiary sale, "sellin" = on purchase from distributor, "activation" = on activation), models (list of model names covered, empty = all), per_unit (rupees per phone when it is a flat per-unit payout, else 0), slabs (list of { min: quantity from which the slab applies, amount: rupees per unit in that slab }), notes (other conditions in one or two short lines). Never invent numbers.', schema: { type: 'object', properties: { name: { type: 'string' }, brand: { type: 'string' }, party: { type: 'string' }, from_date: { type: 'string' }, to_date: { type: 'string' }, type: { type: 'string', enum: ['sellout', 'sellin', 'activation'] }, models: { type: 'array', items: { type: 'string' } }, per_unit: { type: 'number' }, slabs: { type: 'array', items: { type: 'object', properties: { min: { type: 'number' }, amount: { type: 'number' } } } }, notes: { type: 'string' } }, required: ['name'] } },
+    pricelist: { prompt: 'This is a price list (or price drop letter) for mobile phones from a brand / distributor in India. Return JSON { date (effective date YYYY-MM-DD or empty), rows: [ { brand, model (marketing name without brand), ram, storage (GB, digits only), colour (only if the price differs by colour), price (the NEW price in rupees), old_price (if printed, else 0) } ] }. One row per variant. Never invent a price.', schema: { type: 'object', properties: { date: { type: 'string' }, rows: { type: 'array', items: { type: 'object', properties: { brand: { type: 'string' }, model: { type: 'string' }, ram: { type: 'string' }, storage: { type: 'string' }, colour: { type: 'string' }, price: { type: 'number' }, old_price: { type: 'number' } } } } }, required: ['rows'] } },
+    old_list: { prompt: 'This is a photo / PDF of a list from the old software or register of an Indian mobile shop: either parties (customers / suppliers with balances), items (models with prices) or stock (phones with IMEI). Decide which and return JSON { sheet: "Parties" | "Items" | "OpeningStock", rows: [ { type (Customer / Supplier), name, mobile, gstin, address, balance (positive = they owe the shop, negative = shop owes them), brand, model, ram, storage, colour, price, imei1, imei2, cost, qty } ] } filling only the fields that apply. Copy numbers exactly; leave unreadable fields empty.', schema: { type: 'object', properties: { sheet: { type: 'string', enum: ['Parties', 'Items', 'OpeningStock'] }, rows: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' }, name: { type: 'string' }, mobile: { type: 'string' }, gstin: { type: 'string' }, address: { type: 'string' }, balance: { type: 'number' }, brand: { type: 'string' }, model: { type: 'string' }, ram: { type: 'string' }, storage: { type: 'string' }, colour: { type: 'string' }, price: { type: 'number' }, imei1: { type: 'string' }, imei2: { type: 'string' }, cost: { type: 'number' }, qty: { type: 'number' } } } } }, required: ['sheet', 'rows'] } },
+    imei_list: { prompt: 'Read every IMEI number (15 digits) visible in these photos / this PDF (a list, box labels, or a phone screen showing *#06#). Return JSON { imeis: [ "..." ] }. Copy digits exactly; skip any number you cannot read fully.', schema: { type: 'object', properties: { imeis: { type: 'array', items: { type: 'string' } } }, required: ['imeis'] } },
+    finance_statement: { prompt: 'This is a settlement / payout statement from a consumer finance company (Bajaj, HDB, IDFC, TVS Credit, Home Credit ...) to an Indian mobile shop. Return JSON { rows: [ { do_no (DO / loan / deal / application number), amount (amount paid to the dealer for that deal), date (YYYY-MM-DD or empty), utr } ] }, one row per deal. Never invent rows.', schema: { type: 'object', properties: { rows: { type: 'array', items: { type: 'object', properties: { do_no: { type: 'string' }, amount: { type: 'number' }, date: { type: 'string' }, utr: { type: 'string' } } } } }, required: ['rows'] } }
+  };
+  function allText_(table) { return (table || []).map(function (r) { return (r || []).join(' '); }).join('\n'); }
+  /** { kind, images | table | text } → padha hua draft (kuch save nahi hota). */
+  function doc(ctx, p) {
+    p = p || {}; var kind = p.kind, imgs = (p.images || []).filter(function (i) { return i && i.data; }), table = p.table || null;
+    if (!DOC[kind]) throw apiError_('Ye upload samajh nahi aaya');
+    if (kind === 'imei_list') {
+      var found = {}, src = (table ? allText_(table) : '') + ' ' + String(p.text || '');
+      (src.match(/\b\d{15}\b/g) || []).forEach(function (x) { found[x] = 1; });
+      var via = 'rule';
+      if (!Object.keys(found).length && imgs.length) { needAi_(); (Smart.json(Smart.ai(parts_(DOC.imei_list.prompt, imgs), DOC.imei_list.schema)).imeis || []).forEach(function (x) { x = Smart.digits(x); if (x.length === 15) found[x] = 1; }); via = 'ai'; }
+      var list = Object.keys(found); if (!list.length) throw apiError_('Koi 15 ank ka IMEI nahi mila');
+      var sc = Auto.scan(ctx, { groups: list.map(function (x) { return [x]; }) });
+      var bad = list.filter(function (x) { return !Smart.imeiOk(x); });
+      return { kind: kind, via: via, imeis: list, items: sc.items, in_stock: sc.found, bad: bad };
+    }
+    if (kind === 'finance_statement') {
+      var rows = [], v2 = 'rule';
+      if (table) {
+        var hr = headerRow_(table, ['do', 'loan', 'deal', 'application', 'amount', 'utr', 'disburs', 'net', 'date']), head = hr >= 0 ? table[hr] : [], mem = hr >= 0 ? Memory.get('cols', 'fin|' + sig_(head)) : null, m = mem || {};
+        if (hr < 0) throw apiError_('Statement ki header wali line nahi mili (DO / Loan no., Amount)');
+        if (!mem) { var tk = {}; m.d = col_(head, ['dono', 'donumber', 'dealno', 'dealid', 'loanno', 'loannumber', 'applicationno', 'applicationid', 'lan', 'do'], tk); m.a = col_(head, ['netamount', 'netdisbursement', 'disbursementamount', 'disbursedamount', 'payoutamount', 'paidamount', 'netpayable', 'amount'], tk); m.dt = col_(head, ['paymentdate', 'disbursementdate', 'utrdate', 'date'], tk); m.u = col_(head, ['utr', 'utrno', 'reference', 'refno'], tk); } else v2 = 'memory';
+        if (m.d < 0 || m.a < 0) throw apiError_('DO / Loan number aur Amount wale column nahi pehchane gaye');
+        table.slice(hr + 1).forEach(function (r) { var a = Math.abs(amt_(r[m.a])); if (r[m.d] && a) rows.push({ do_no: String(r[m.d]).trim(), amount: a, date: m.dt >= 0 ? date_(r[m.dt]) : '', utr: m.u >= 0 ? String(r[m.u] || '').trim() : '' }); });
+        if (!mem && rows.length) Memory.learn('cols', 'fin|' + sig_(head), { d: m.d, a: m.a, dt: m.dt, u: m.u, text: 'Finance statement: ' + head.slice(0, 5).join(', ') }, 'rule');
+      } else { needAi_(); rows = (Smart.json(Smart.ai(parts_(DOC.finance_statement.prompt, imgs), DOC.finance_statement.schema)).rows || []).map(function (r) { return { do_no: clean_(r.do_no, 40), amount: Math.abs(num_(r.amount)), date: date_(r.date), utr: clean_(r.utr, 40) }; }).filter(function (r) { return r.do_no && r.amount; }); v2 = 'ai'; }
+      var text = rows.map(function (r) { return [r.do_no, r.amount, r.date, r.utr].filter(function (x) { return x !== ''; }).join(', '); }).join('\n');
+      var match = Profile.on('finance') ? Finance.match(ctx, { text: text }) : null;
+      return { kind: kind, via: v2, rows: rows, text: text, match: match };
+    }
+    if (kind === 'pricelist') {
+      var prs = [], when = '', v3 = 'rule';
+      if (table) {
+        var h2 = headerRow_(table, ['model', 'item', 'product', 'description', 'price', 'mop', 'dp', 'rate', 'mrp']); if (h2 < 0) throw apiError_('Price list ki header wali line nahi mili (Model, Price)');
+        var hd = table[h2], tk2 = {}, cm = col_(hd, ['model', 'modelname', 'itemname', 'product', 'description', 'item', 'name'], tk2), cb = col_(hd, ['brand'], tk2), cr = col_(hd, ['ram'], tk2), cst = col_(hd, ['storage', 'rom', 'memory'], tk2), cp = col_(hd, ['newprice', 'newdp', 'newmop', 'reviseddp', 'revisedprice', 'revised', 'dp', 'dealerprice', 'mop', 'price', 'rate', 'mrp'], tk2), co = col_(hd, ['oldprice', 'olddp', 'oldmop', 'existing', 'current'], tk2);
+        if (cm < 0 || cp < 0) throw apiError_('Model aur Price wale column nahi pehchane gaye');
+        table.slice(h2 + 1).forEach(function (r) { var sp = splitItem(r[cm]), pr = Math.abs(amt_(r[cp])); if (!sp.model || !pr) return; prs.push({ brand: (cb >= 0 && r[cb]) || sp.brand, model: sp.model, ram: (cr >= 0 && r[cr]) || sp.ram, storage: (cst >= 0 && r[cst]) || sp.storage, colour: sp.colour, price: pr, old_price: co >= 0 ? Math.abs(amt_(r[co])) : 0 }); });
+      } else { needAi_(); var ap = Smart.json(Smart.ai(parts_(DOC.pricelist.prompt, imgs), DOC.pricelist.schema)); prs = ap.rows || []; when = date_(ap.date); v3 = 'ai'; }
+      var field = /^(dealer_price|sale_price|mrp)$/.test(p.field) ? p.field : 'dealer_price', V = Db.all('Variants').filter(function (v) { return String(v.active) !== 'false'; }), I = Db.index('Items', 'id'), stock = {};
+      Db.all('StockUnits').forEach(function (u) { if (u.status === 'In Stock') stock[u.variant_id] = (stock[u.variant_id] || 0) + 1; });
+      var out = [], miss = [];
+      prs.forEach(function (r) {
+        var hits = V.filter(function (v) { var it = I[v.item_id] || {}; if (key_(it.model_name) !== key_(r.model) && key_(it.brand_name + it.model_name) !== key_(r.model)) return false; if (r.brand && key_(it.brand_name) !== key_(r.brand) && key_(r.brand) !== 'apple') return false; if (Smart.gb(r.ram) && Smart.gb(v.ram) !== Smart.gb(r.ram)) return false; if (Smart.gb(r.storage) && Smart.gb(v.storage) !== Smart.gb(r.storage)) return false; if (r.colour && v.colour && key_(v.colour) !== key_(r.colour)) return false; return true; });
+        if (!hits.length) { miss.push([r.brand, r.model, [r.ram, r.storage].filter(Boolean).join('/')].filter(Boolean).join(' ')); return; }
+        hits.forEach(function (v) { var old = num_(r.old_price) || num_(v[field]), np = num_(r.price); out.push({ variant_id: v.id, name: Auto.vname(v, I[v.item_id]), old: old, price: np, drop: old > np ? round2_(old - np) : 0, up: old && np > old ? round2_(np - old) : 0, in_stock: stock[v.id] || 0 }); });
+      });
+      return { kind: kind, via: v3, date: when || today_(), field: field, rows: out, drops: out.filter(function (x) { return x.drop > 0; }).length, claim_units: out.reduce(function (a, x) { return a + (x.drop > 0 ? x.in_stock : 0); }, 0), claim_value: round2_(out.reduce(function (a, x) { return a + x.drop * x.in_stock; }, 0)), not_found: miss.slice(0, 60) };
+    }
+    if (!imgs.length) throw apiError_('Photo ya PDF bhejein');
+    needAi_();
+    var a = Smart.json(Smart.ai(parts_(DOC[kind].prompt + (p.text ? ' Staff note: ' + JSON.stringify(clean_(p.text, 200)) : ''), imgs), DOC[kind].schema));
+    if (kind === 'gst_cert') { var g = clean_(a.gstin, 15).toUpperCase().replace(/\s/g, ''); return { kind: kind, via: 'ai', gstin: g, gstin_ok: Smart.gstinOk(g), trade_name: clean_(a.trade_name || a.legal_name, 80), legal_name: clean_(a.legal_name, 80), address: clean_(a.address, 200), state_code: g.slice(0, 2), now: { shop_name: Db.setting('shop_name', ''), shop_gstin: Db.setting('shop_gstin', ''), shop_address: Db.setting('shop_address', '') } }; }
+    if (kind === 'scheme') {
+      var br = Db.all('Brands').filter(function (b) { return key_(b.name) === key_(a.brand); })[0], items = Db.all('Items').filter(function (x) { return String(x.active) !== 'false' && (!br || x.brand_id === br.id); }), ids = [], unk = [];
+      (a.models || []).forEach(function (mn) { var hit = items.filter(function (x) { return key_(x.model_name) === key_(mn) || key_(x.brand_name + x.model_name) === key_(mn); }); if (hit.length) hit.forEach(function (x) { ids.push(x.id); }); else unk.push(mn); });
+      var slabs = (a.slabs || []).map(function (s) { return { min: Math.round(num_(s.min)), amount: num_(s.amount) }; }).filter(function (s) { return s.min > 0 && s.amount > 0; });
+      return { kind: kind, via: 'ai', name: clean_(a.name, 80), brand: br ? br.name : clean_(a.brand, 40), brand_id: br ? br.id : '', party: clean_(a.party || a.brand, 80), from_date: date_(a.from_date), to_date: date_(a.to_date), type: /^(sellout|sellin|activation)$/.test(a.type) ? a.type : 'sellout', item_ids: ids, models: (a.models || []).slice(0, 40), unknown_models: unk, per_unit: num_(a.per_unit), slabs: slabs, notes: clean_(a.notes, 240) };
+    }
+    if (kind === 'old_list') {
+      var sheet = /^(Parties|Items|OpeningStock)$/.test(a.sheet) ? a.sheet : 'Parties', s = function (v) { return v === undefined || v === null ? '' : String(v); };
+      var rowsO = (a.rows || []).map(function (r) { if (sheet === 'Parties') return [s(r.type) || 'Customer', s(r.name), Smart.digits(r.mobile).slice(-10), s(r.gstin).toUpperCase(), s(r.address), r.balance ? s(r.balance) : '']; if (sheet === 'Items') return [s(r.brand), s(r.model), 'Phone', s(r.ram), s(r.storage), s(r.colour), r.price ? s(r.price) : '', '', '', '']; return [s(r.brand), s(r.model), s(r.ram), s(r.storage), s(r.colour), Smart.digits(r.imei1), Smart.digits(r.imei2), r.cost ? s(r.cost) : '', r.qty ? s(r.qty) : '', 'New', 'Opening Stock', '', '']; });
+      var dry = Import.run(ctx, { sheet: sheet, rows: rowsO, dry_run: true });
+      return { kind: kind, via: 'ai', sheet: sheet, columns: Import.template(ctx)[sheet].columns, rows: rowsO, check: dry };
+    }
+    throw apiError_('Ye upload samajh nahi aaya');
+  }
+  /** { kind, draft } → pakka karna. */
+  function docApply(ctx, p) {
+    p = p || {}; var d = p.draft || {};
+    if (p.kind === 'gst_cert') {
+      Auth.require(ctx.user, 'settings');
+      var g = String(d.gstin || '').toUpperCase(); if (!Smart.gstinOk(g)) throw apiError_('GSTIN sahi nahi hai, certificate se mila kar theek karein');
+      var patch = { shop_gstin: g, shop_state_code: g.slice(0, 2) }; if (d.use_name && d.trade_name) patch.shop_name = clean_(d.trade_name, 80); if (d.use_address && d.address) patch.shop_address = clean_(d.address, 200);
+      Settings.save(ctx, patch); Memory.flush('ai');
+      return { ok: true, text: 'Shop ki details bhar di' };
+    }
+    if (p.kind === 'scheme') {
+      Auth.require(ctx.user, 'schemes'); Profile.requireOn('schemes');
+      var payout = (d.slabs || []).length ? { mode: 'slab', slabs: d.slabs } : { mode: 'per_unit', amount: num_(d.per_unit) };
+      var s = Schemes.save(ctx, { name: d.name, direction: 'receive', party_name: d.party, brand_id: d.brand_id || '', type: d.type || 'sellout', from_date: d.from_date || today_(), to_date: d.to_date || '', filter: (d.item_ids || []).length ? { item_ids: d.item_ids } : {}, payout: payout, notes: d.notes || '' });
+      Memory.flush('ai');
+      return { ok: true, id: s.id, link: '#/scheme/edit?id=' + s.id, text: 'Scheme ban gaya. Ek baar khol kar slab / model dekh lein' };
+    }
+    if (p.kind === 'pricelist') {
+      Auth.require(ctx.user, 'schemes'); Profile.requireOn('price_drop');
+      var lines = (d.rows || []).filter(function (r) { return r.variant_id && num_(r.drop) > 0; }).map(function (r) { return { variant_id: r.variant_id, drop: num_(r.drop) }; });
+      if (!lines.length) throw apiError_('Kisi model ka rate gira nahi hai');
+      var out = Schemes.priceDrop(ctx, { party_id: d.party_id || '', party_name: d.party_name || '', date: d.date || today_(), lines: lines, update_price: d.update_price !== false });
+      Memory.flush(d.via === 'ai' ? 'ai' : 'rule');
+      return { ok: true, claim: out.claim ? { id: out.claim.id, claim_no: out.claim.claim_no, expected: out.claim.expected, units: out.claim.units } : null, text: out.claim ? 'Price drop claim ' + out.claim.claim_no + ' ban gaya' : (out.message || 'Rate badal diye; claim nahi bana') };
+    }
+    if (p.kind === 'old_list') {
+      Auth.require(ctx.user, 'settings');
+      var r = Import.run(ctx, { sheet: d.sheet, rows: d.rows || [], dry_run: false }); Memory.flush('ai'); r.text = 'Import ho gaya'; return r;
+    }
+    throw apiError_('Ye pakka nahi ho sakta');
+  }
+
+  return { buyRead: buyRead, buyCheck: buyCheck, buySave: buySave, einvoice: einvoice, bankRead: bankRead, bankApply: bankApply, twoB: twoB, importMap: importMap, importRun: importRun, doc: doc, docApply: docApply, splitItem: splitItem, _date: date_, _amt: amt_, _bankKey: bankKey_ };
 })();
 
 
@@ -4053,7 +5887,7 @@ var CustomFields = (function () {
   function save(ctx, p) {
     Auth.require(ctx.user, 'settings');
     if (SCREENS.indexOf(p.screen) < 0) throw apiError_('Screen: ' + SCREENS.join(', '));
-    if (!p.label) throw apiError_('Field ka naam');
+    if (!p.label) throw apiError_('Field ka name');
     var rec = { screen: p.screen, label: String(p.label).trim(), type: p.type || 'text', options: Array.isArray(p.options) ? p.options.join('|') : (p.options || ''), required: !!p.required, print: !!p.print, active: p.active !== false };
     if (p.id) { var before = Db.byId('CustomFields', p.id); var after = Db.update('CustomFields', p.id, rec); Audit.log(ctx.user, 'ALTER', 'CustomFields', p.id, Audit.diff(before, after), ctx.device); return Masters.strip(after); }
     rec.id = Db.newId('CF'); Db.appendRows('CustomFields', [rec]);
@@ -4101,7 +5935,7 @@ var Clients = (function () {
       return strip_(after);
     }
     rec.code = Tenant.clean(p.code);
-    if (!rec.code || !rec.name) throw apiError_('Code aur naam zaroori hain');
+    if (!rec.code || !rec.name) throw apiError_('Code aur name zaroori hain');
     if (Db.findOne('Clients', 'code', rec.code)) throw apiError_('Ye code pehle se hai');
     rec.id = Db.newId('CL'); rec.created_at = nowIso_(); Db.appendRows('Clients', [rec]);
     Audit.log(ctx.user, 'INSERT', 'Clients', rec.id, { code: rec.code, name: rec.name }, ctx.device);
@@ -4115,7 +5949,7 @@ var Clients = (function () {
     if (ctx.user.role !== 'super_admin') throw apiError_('Sirf Super Admin', 403);
     requireMaster_();
     var code = Tenant.clean(p.code), name = String(p.name || '').trim();
-    if (!code || !name) throw apiError_('Shop code aur naam zaroori hain');
+    if (!code || !name) throw apiError_('Shop code aur name zaroori hain');
     if (Db.findOne('Clients', 'code', code)) throw apiError_('Ye code pehle se hai');
     var ownerUser = String(p.owner_username || '').trim().toLowerCase(), ownerPass = String(p.owner_password || '');
     if (ownerUser && ownerPass.length < 4) throw apiError_('Owner password kam se kam 4 characters');
@@ -4267,9 +6101,9 @@ var Biz = (function () {
   function add(ctx, p) {
     guard_(ctx);
     var c = client_(p.code), kind = p.kind === 'payment' ? 'payment' : 'charge', amt = r2_(p.amount);
-    if (!(amt > 0)) throw apiError_('Rakam likhein');
+    if (!(amt > 0)) throw apiError_('Amount likhein');
     var vt = day_(p.valid_till);
-    if (vt && !/^\d{4}-\d{2}-\d{2}$/.test(vt)) throw apiError_('Tareekh galat hai');
+    if (vt && !/^\d{4}-\d{2}-\d{2}$/.test(vt)) throw apiError_('Date galat hai');
     var rec = { id: Db.newId('CB'), client_code: c.code, date: day_(p.date) || today_(), kind: kind, amount: amt, mode: String(p.mode || '').slice(0, 30), notes: String(p.notes || '').slice(0, 200), valid_till: vt, void: false, created_at: nowIso_(), created_by: ctx.user.username };
     Db.appendRows('ClientBilling', [rec]);
     if (vt) { Db.update('Clients', c.id, { valid_till: vt }); Tenant.invalidate(c.code); }
@@ -4296,7 +6130,8 @@ var Biz = (function () {
     var code = t.code, d7 = iso_(-7), d30 = iso_(-30), sales = Db.all('Sales').filter(function (s) { return s.status === 'Active'; }), last = '';
     sales.forEach(function (s) { if (day_(s.date) > last) last = day_(s.date); });
     var u = { at: today_(), last_entry: last, entries_7d: sales.filter(function (s) { return day_(s.date) >= d7; }).length, entries_30d: sales.filter(function (s) { return day_(s.date) >= d30; }).length,
-      users: Db.all('Users').filter(function (x) { return x.role !== 'super_admin' && String(x.active) !== 'false'; }).length };
+      users: Db.all('Users').filter(function (x) { return x.role !== 'super_admin' && String(x.active) !== 'false'; }).length ,
+      smart: Memory.usage(), learned: (function () { try { return Db.all('Memory').length; } catch (e) { return 0; } })() };
     Db.withSpreadsheet(Tenant.master(), function () { var c = Db.findOne('Clients', 'code', code); if (c) Db.update('Clients', c.id, { usage_json: JSON.stringify(u) }); });
     return u;
   }
@@ -4332,9 +6167,9 @@ var Biz = (function () {
 var Series = (function () {
   var LABELS = {
     INV: ['Tax invoice / bill', 'Tax invoice / bill'], RET: ['Retail bill (alag series)', 'Retail bill (own series)'], REP: ['Repair bill', 'Repair bill'],
-    CN: ['Credit note (bikri wapsi)', 'Credit note'], DN: ['Debit note (kharid wapsi)', 'Debit note'], PUR: ['Kharid (maal aaya)', 'Purchase'],
+    CN: ['Credit note (sale return)', 'Credit note'], DN: ['Debit note (purchase return)', 'Debit note'], PUR: ['Purchase (purchase)', 'Purchase'],
     JOB: ['Repair job card', 'Repair job card'], RCPT: ['Receipt (paisa aaya)', 'Receipt'], PAY: ['Payment (paisa diya)', 'Payment'],
-    JV: ['Journal', 'Journal'], EXP: ['Kharcha', 'Expense'], CLM: ['Scheme claim', 'Scheme claim']
+    JV: ['Journal', 'Journal'], EXP: ['Expense', 'Expense'], CLM: ['Scheme claim', 'Scheme claim']
   };
   var ORDER = ['INV', 'RET', 'REP', 'CN', 'DN', 'PUR', 'JOB', 'RCPT', 'PAY', 'JV', 'EXP', 'CLM'];
   function fy_() { return currentFy_().slice(2); }                                  // 2026-27 → 26-27
@@ -4442,25 +6277,25 @@ var Docs = (function () {
       create: function (ctx, d) { return Sales.create(ctx, d).sale.id; },
       payload: function (s) { return stored_('sale', s.id); },
       guard: function (s) {
-        if (Db.all('Sales').some(function (x) { return x.ref_id === s.id && x.status === 'Active' && x.id !== s.id; })) throw apiError_('Is bill par wapsi (credit note) ban chuki hai. Pehle use cancel karein');
+        if (Db.all('Sales').some(function (x) { return x.ref_id === s.id && x.status === 'Active' && x.id !== s.id; })) throw apiError_('Is bill par return (credit note) ban chuki hai. Pehle use cancel karein');
         if (Db.all('BillAllocations').some(function (a) { return a.bill_id === s.id && a.ref_type !== 'Void' && a.ref_type !== 'New Ref' && num_(a.amount) > 0; })) throw apiError_('Is bill ke aage paisa jama ho chuka hai. Pehle wo receipt cancel karein');
         if (Db.all('StockUnits').some(function (u) { return u.notes && String(u.notes).indexOf('exchange:' + s.id) === 0 && u.status !== 'In Stock'; })) throw apiError_('Is bill mein liya hua purana phone aage bik chuka hai, isliye ye bill badla nahi ja sakta');
       }
     },
     purchase: {
-      name: 'Kharid', jtypes: ['Purchase', 'PurPay'],
+      name: 'Purchase', jtypes: ['Purchase', 'PurPay'],
       get: function (id) { var s = Db.byId('Purchases', id); return s && (s.doc_type || 'Purchase') === 'Purchase' ? s : null; },
       no: function (s) { return s.pur_no; }, series: function () { return 'PUR'; }, live: function (s) { return s.status === 'Active'; },
       cancel: function (ctx, s, why) { Purchase.cancel(ctx, { id: s.id, reason: why }); },
       create: function (ctx, d) { return Purchase.create(ctx, d).purchase.id; },
       payload: function (s) { return stored_('purchase', s.id); },
       guard: function (s) {
-        if (Db.all('Purchases').some(function (x) { return x.ref_id === s.id && x.status === 'Active' && x.id !== s.id; })) throw apiError_('Is kharid par wapsi (debit note) ban chuki hai. Pehle use cancel karein');
-        if (Db.all('BillAllocations').some(function (a) { return a.bill_id === s.id && a.ref_type !== 'Void' && a.ref_type !== 'New Ref' && num_(a.amount) > 0; })) throw apiError_('Is kharid ke aage paisa diya ja chuka hai. Pehle wo payment cancel karein');
+        if (Db.all('Purchases').some(function (x) { return x.ref_id === s.id && x.status === 'Active' && x.id !== s.id; })) throw apiError_('Is purchase par return (debit note) ban chuki hai. Pehle use cancel karein');
+        if (Db.all('BillAllocations').some(function (a) { return a.bill_id === s.id && a.ref_type !== 'Void' && a.ref_type !== 'New Ref' && num_(a.amount) > 0; })) throw apiError_('Is purchase ke aage paisa diya ja chuka hai. Pehle wo payment cancel karein');
       }
     },
     expense: {
-      name: 'Kharcha', jtypes: ['Expense'],
+      name: 'Expense', jtypes: ['Expense'],
       get: function (id) { return Db.byId('Expenses', id); },
       no: function (s) { var j = jrows_(['Expense'], s.id)[0]; var m = meta_('expense', s.id); return j ? j.ref_no : (m ? m.no : ''); }, series: function () { return 'EXP'; }, live: function (s) { return s.status === 'Active'; },
       cancel: function (ctx, s, why) { Accounts.cancelExpense(ctx, { id: s.id, reason: why }); },
@@ -4531,7 +6366,7 @@ var Docs = (function () {
     var x = load_(p.type, p.id);
     if (!x.t.live(x.doc)) throw apiError_('Cancel ho chuka ' + x.t.name + ' edit nahi ho sakta');
     var old = x.t.payload(x.doc);
-    if (!old) throw apiError_('Ye ' + x.t.name + ' tab bana tha jab edit is dukaan ke liye chalu nahi tha, isliye seedha edit nahi hoga. Ise cancel karke naya bana lein');
+    if (!old) throw apiError_('Ye ' + x.t.name + ' tab bana tha jab edit is shop ke liye chalu nahi tha, isliye seedha edit nahi hoga. Ise cancel karke naya bana lein');
     x.t.guard(x.doc);
     x.t.cancel(ctx, x.doc, 'Edit' + (p.reason ? ': ' + p.reason : ''));
     purgeJournal_(x.t.jtypes, p.id);
@@ -4674,6 +6509,2318 @@ var Notes = (function () {
 })();
 
 
+// ===== Qr.gs =====
+/**
+ * Qr — bill ke PDF par UPI ka QR. Neeche Kazuhiko Arase ki 'qrcode-generator' library (MIT) jas ki tas hai; QR ek chhoti GIF (data URI) banta hai,
+ * jo bill ke HTML mein logo ki tarah <img> se lagta hai. Sirf tab chalta hai jab dukaan ki setting 'pdf_show_qr' chalu ho.
+ */
+var Qr = (function () {
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
+
+  /** text → 'data:image/gif;base64,…' ('' agar na ban paaye) */
+  function dataUri(text) { try { var q = qrcode(0, 'M'); q.addData(String(text)); q.make(); return q.createDataURL(4, 8); } catch (e) { return ''; } }
+  /** UPI ka link: rakam > 0 ho to bhari hui. '' agar UPI ID sahi na ho. */
+  function upi(id, name, amount, note) { id = String(id || '').trim(); if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(id)) return ''; return 'upi://pay?pa=' + encodeURIComponent(id) + '&pn=' + encodeURIComponent(name || '') + (Number(amount) > 0 ? '&am=' + (Math.round(Number(amount) * 100) / 100) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(String(note).slice(0, 40)) : ''); }
+  return { dataUri: dataUri, upi: upi };
+})();
+
+
 // ===== Pdf.gs =====
 /**
  * Pdf — bill PDF (always English), saved to Drive folder "<shop> Bills/<YYYY-MM>/", optional email to owner.
@@ -4699,6 +8846,7 @@ var Pdf = (function () {
 
   function generateSale(sale, lines, payments, exchange) {
     var s = Db.settingsMap();
+    try { Sales.device(lines, sale); } catch (eDev) { }
     var tpl = tpl_('Invoice');
     var home = String(s.shop_state_code || '07'), inter = String(sale.cust_state || home) !== home;   // dukaan ka rajya na bhara ho to wahi maano jo hisaab maanta hai (07)
     var tax = round2_(num_(sale.cgst) + num_(sale.sgst) + num_(sale.igst));
@@ -4709,9 +8857,10 @@ var Pdf = (function () {
       s: s, sale: sale, lines: lines, payments: payments.filter(function (p) { return p.status !== 'Void'; }), exchange: exchange, inter: inter, tax: tax, simple: simple,
       title: sale.doc_type === 'CreditNote' ? 'CREDIT NOTE' : sale.template === 'Repair' ? (s.pdf_title_repair || 'REPAIR BILL') : ((simple || sale.template === 'Retail') ? (s.pdf_title_retail || 'INVOICE') : (s.pdf_title_gst || 'TAX INVOICE')), subtitle: sale.doc_type === 'CreditNote' ? ('AGAINST ' + ((Db.byId('Sales', sale.ref_id) || {}).bill_no || '')) : (simple || sale.template === 'Retail') ? 'RETAIL BILL · CUSTOMER COPY' : 'ORIGINAL FOR RECIPIENT',
       words: amountInWords_(num_(sale.total)), hsn: Object.keys(hsnRows).map(function (k) { var h = hsnRows[k]; return { hsn: h.hsn, taxable: round2_(h.taxable), cgst: round2_(h.cgst), sgst: round2_(h.sgst), igst: round2_(h.igst) }; }),
-      logo: Db.setting('pdf_show_logo', 'true') === 'true' ? logoDataUri_() : '', design: design_(s), dateFmt: fmtDate_(sale.date), custom: customPrint_(sale), hasOld: lines.some(function (l) { return l.line_type === 'OldPhone'; }), marginScheme: Db.setting('margin_scheme_old_phones', 'true') === 'true',
+      logo: Db.setting('pdf_show_logo', 'true') === 'true' ? logoDataUri_() : '', design: design_(s), upiQr: s.pdf_show_qr === 'true' ? Qr.dataUri(Qr.upi(s.upi_id, s.shop_name, num_(sale.pending) > 0 ? sale.pending : 0, 'Bill ' + sale.bill_no)) : '', due: num_(sale.pending) > 0 ? num_(sale.pending) : 0, dateFmt: fmtDate_(sale.date), custom: customPrint_(sale), hasOld: lines.some(function (l) { return l.line_type === 'OldPhone'; }), marginScheme: Db.setting('margin_scheme_old_phones', 'true') === 'true',
       fmt: fmt_, esc: esc_
     };
+    tpl.d.v = view_(sale, lines, tpl.d.payments, s, simple, inter, tpl.d.marginScheme);
     var html = tpl.evaluate().getContent();
     var blob = Utilities.newBlob(html, 'text/html', 'bill.html').getAs('application/pdf').setName(String(sale.bill_no).replace(/\//g, '-') + '.pdf');
     var f = folder_(String(sale.date).slice(0, 7));
@@ -4751,12 +8900,44 @@ var Pdf = (function () {
   function design_(s) {
     var terms = String(s.pdf_terms || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
     if (!terms.length) terms = ['Goods once sold will not be taken back or exchanged.', "Warranty as per manufacturer's terms, at authorised service centres only.", 'No warranty for physical, liquid, burnt or tampered devices. Keep this bill for warranty claims.', 'Subject to ' + (s.shop_city || 'local') + ' jurisdiction only. E. & O.E.'];
+    var pri = s.pdf_primary || PRODUCT.pdf.primary;
     return {
-      primary: s.pdf_primary || PRODUCT.pdf.primary, dark: s.pdf_dark || PRODUCT.pdf.dark,
+      primary: pri, dark: s.pdf_dark || PRODUCT.pdf.dark, primaryT: mix_(pri, '#FFFFFF', 0.86), primaryD: mix_(pri, '#000000', 0.28), onPrimary: lum_(pri) > 0.4 ? '#111111' : '#FFFFFF',
       terms: terms, footer: s.pdf_footer || '', thankyou: s.pdf_thankyou || ('Thank you for shopping with ' + (s.shop_name || '') + '!'),
       signature: s.pdf_signature || 'Authorised Signatory',
-      showBank: s.pdf_show_bank === 'true' && (s.bank_account || s.upi_id), bank: { name: s.bank_name || '', account: s.bank_account || '', ifsc: s.bank_ifsc || '', branch: s.bank_branch || '', upi: s.upi_id || '' }
+      // bank ki details: jo bhari hain wo hamesha chhapti hain. QR: sirf jis dukaan ne setting chalu ki ho
+      showBank: !!(s.bank_name || s.bank_account || s.upi_id), showQr: s.pdf_show_qr === 'true', bank: { name: s.bank_name || '', account: s.bank_account || '', ifsc: s.bank_ifsc || '', branch: s.bank_branch || '', upi: s.upi_id || '' }
     };
+  }
+  function rgb_(c) { var m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return [201, 162, 39]; var n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function mix_(c, target, t) { var a = rgb_(c), b = rgb_(target); return '#' + [0, 1, 2].map(function (i) { var x = Math.round(a[i] + (b[i] - a[i]) * t).toString(16); return x.length < 2 ? '0' + x : x; }).join(''); }
+  function lum_(c) { var a = rgb_(c); return (0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) / 255; }
+  var STATES = { '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal', '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat', '26': 'Dadra & Nagar Haveli and Daman & Diu', '27': 'Maharashtra', '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman & Nicobar', '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh' };
+  function gbText_(x) { var n = Number(String(x || '').replace(/[^\d.]/g, '')); if (!n) return ''; return n >= 1024 && n % 1024 === 0 ? (n / 1024) + 'TB' : n + 'GB'; }
+  /** Everything the bill template shows that needs working out. frontend/js/bill.js has the same function (keep the two in step). */
+  function view_(sale, lines, pays, s, simple, inter, marginScheme) {
+    var nm = String(s.shop_name || '').trim().toUpperCase().split(/\s+/), st = String(sale.cust_state || s.shop_state_code || '07');
+    while (st.length < 2) st = '0' + st;
+    var contacts = [s.shop_phone1, s.shop_phone2].filter(Boolean).map(function (c) { var m = /^(.*?)\s*(\+?\d[\d\s-]{8,}\d)\s*$/.exec(String(c)); return m && m[1] ? { label: m[1].trim(), phone: m[2].trim() } : { label: '', phone: String(c) }; });
+    var rates = {}; lines.forEach(function (l) { if (num_(l.amount)) rates[num_(l.gst_rate)] = 1; });
+    var rk = Object.keys(rates), pct = rk.length === 1 && Number(rk[0]) > 0 ? Number(rk[0]) : 0;
+    var devices = [];
+    var rows = lines.map(function (l, i) {
+      var dv = l.device, title = l.description, sub = [], q = num_(l.qty) || 1;
+      if (dv && (dv.brand || dv.model)) {
+        var spec = [gbText_(dv.ram) ? gbText_(dv.ram) + ' RAM' : '', gbText_(dv.storage)].filter(Boolean).join(' / ');
+        title = [dv.brand, dv.model].filter(Boolean).join(' ') + (spec ? ' (' + spec + ')' : '');
+        var kind = !dv.category || dv.category === 'Phone' ? 'Smartphone' : dv.category;
+        sub.push([(dv.condition === 'Old' ? 'Pre-owned ' : 'Brand New ') + kind, dv.colour ? 'Colour: ' + dv.colour : '', dv.model_no ? 'Model: ' + dv.model_no : ''].filter(Boolean).join(' · '));
+        devices.push({ no: i + 1, imei1: dv.imei1, imei2: dv.imei2, serial: dv.serial, model_no: dv.model_no, colour: dv.colour, spec: [gbText_(dv.ram).replace('GB', ' GB').replace('TB', ' TB'), gbText_(dv.storage).replace('GB', ' GB').replace('TB', ' TB')].filter(Boolean).join(' / ') });
+      } else if (l.imei) sub.push('IMEI: ' + l.imei);
+      if (l.line_type === 'OldPhone' && marginScheme && !simple) sub.push('Second-hand goods · Margin scheme u/r 32(5)');
+      return { title: title, sub: sub, hsn: l.hsn, qty: l.qty, rate: simple ? num_(l.rate_incl) : round2_(num_(l.taxable) / q), amount: simple ? num_(l.amount) : num_(l.taxable) };
+    });
+    var tax = round2_(num_(sale.cgst) + num_(sale.sgst) + num_(sale.igst)), rup = Math.floor(tax + 0.0001), paise = Math.round((tax - rup) * 100);
+    var taxWords = (!simple && tax > 0) ? 'GST (' + (inter ? 'IGST' : 'CGST + SGST') + '): ' + amountInWords_(rup).replace(/^Indian /, '').replace(/ Only$/, '') + (paise ? ' and ' + amountInWords_(paise).replace(/^Indian Rupees /, '').replace(/ Only$/, '') + ' Paise' : '') + ' Only' : '';
+    var mob = String(sale.cust_mobile || '');
+    return { nameA: nm[0] || '', nameB: nm.slice(1).join(' '), contacts: contacts, place: (STATES[st] || 'State').toUpperCase() + ' (' + st + ')', pct: pct, rows: rows, devices: devices, taxWords: taxWords, mobile: mob.length === 10 ? mob.slice(0, 5) + ' ' + mob.slice(5) : mob, paid: pays.filter(function (p) { return p.status !== 'Pending' && num_(p.amount) > 0; }) };
   }
   function logoDataUri_() {
     if (logoCache_ !== null) return logoCache_;
@@ -4817,7 +8998,7 @@ var Pdf = (function () {
     if (n) out.push(three(n));
     return 'Indian Rupees ' + out.join(' ') + ' Only';
   }
-  return { generateSale: generateSale, generateDebitNote: generateDebitNote, link: link, email: email, serve_: serve_, fmt: fmt_, amountInWords: amountInWords_, folderFor_: folder_, logoDataUri_: logoDataUri_, resetLogoCache_: resetLogoCache_, design_: design_, auto: auto };
+  return { generateSale: generateSale, generateDebitNote: generateDebitNote, link: link, email: email, serve_: serve_, fmt: fmt_, amountInWords: amountInWords_, folderFor_: folder_, logoDataUri_: logoDataUri_, resetLogoCache_: resetLogoCache_, design_: design_, auto: auto, fileId: fileId_ };
 })();
 
 
@@ -4837,7 +9018,7 @@ var SCHEMA = {
   Sequences: ['series', 'prefix', 'next_no', 'fy', 'bill_type', 'pad', 'suffix', 'check'],
   DocHidden: ['key', 'doc_type', 'doc_id', 'no', 'at'],
   Brands: ['id', 'name', 'default_hsn', 'default_gst_rate', 'active'],
-  Items: ['id', 'brand_id', 'brand_name', 'model_name', 'category', 'item_type', 'hsn', 'gst_rate', 'tally_name', 'active', 'created_at', 'created_by'],
+  Items: ['id', 'brand_id', 'brand_name', 'model_name', 'category', 'item_type', 'hsn', 'gst_rate', 'tally_name', 'active', 'created_at', 'created_by', 'model_no'],
   Variants: ['id', 'item_id', 'ram', 'storage', 'colour', 'variant_name', 'mrp', 'sale_price', 'min_price', 'active', 'dealer_price'],
   Parties: ['id', 'type', 'name', 'mobile', 'gstin', 'state_code', 'address', 'email', 'opening_balance', 'active', 'created_at', 'created_by', 'extra_json', 'party_kind', 'credit_limit', 'credit_days'],
   PaymentModes: ['id', 'name', 'kind', 'ledger_name', 'charges_pct', 'settle_days', 'active'],
@@ -4876,7 +9057,14 @@ var SCHEMA = {
   PushSubs: ['id', 'user_id', 'endpoint', 'p256dh', 'auth', 'device', 'created_at', 'last_ok', 'fails'],
   PartnerShare: ['ledger_id', 'share_pct', 'salary_monthly', 'updated_at'],
   ProfitShares: ['id', 'date', 'from_date', 'to_date', 'net_profit', 'interest_total', 'salary_total', 'divisible', 'rows_json', 'status', 'notes', 'created_at', 'created_by'],
-  Inbox: ['id', 'ts', 'to_role', 'to_user', 'title', 'body', 'link', 'kind', 'read_by']
+  Inbox: ['id', 'ts', 'to_role', 'to_user', 'title', 'body', 'link', 'kind', 'read_by'],
+  TgLinks: ['id', 'chat_id', 'user_id', 'name', 'linked_at', 'draft_json', 'updated_at'],
+  // ---- v4.2: yaad + automation ----
+  Memory: ['id', 'kind', 'key', 'value_json', 'hits', 'source', 'created_at', 'last_used'],
+  SharedMemory: ['id', 'kind', 'key', 'value_json', 'count', 'shops', 'hits', 'bad', 'updated_at'],
+  BankLines: ['id', 'ledger_id', 'date', 'amount', 'narration', 'key', 'status', 'ref_type', 'ref_id', 'created_at', 'created_by'],
+  StockAudits: ['id', 'date', 'scanned', 'expected', 'missing_json', 'extra_json', 'notes', 'created_at', 'created_by'],
+  Recurring: ['id', 'name', 'ledger_id', 'amount', 'paid_from_ledger_id', 'day', 'last_done', 'active', 'created_at']
 };
 
 function setupDatabase() {
@@ -4907,7 +9095,7 @@ function ensureSchema_(ss) {
   if (first.getName() === 'Sheet1' && first.getLastRow() === 0) ss.deleteSheet(first);
   seedDefaults_();
   Profile.ensure();
-  Db.upsertBy('Settings', 'key', { key: 'app_version', value: '4.0.0', updated_at: nowIso_() });
+  Db.upsertBy('Settings', 'key', { key: 'app_version', value: '4.2.0', updated_at: nowIso_() });
   SpreadsheetApp.flush();
 }
 
@@ -4985,7 +9173,7 @@ function seedDefaults_() {
   var defaults = {
     shop_name: PRODUCT.name, shop_tagline: PRODUCT.tagline, shop_address: '', shop_gstin: '', shop_state_code: '07', shop_phone1: '', shop_phone2: '', shop_instagram: '', shop_email: '', shop_website: '',
     owner_email: '', send_bill_email: 'false', ui_language: 'hinglish', default_template: 'GST', margin_scheme_old_phones: 'true', bill_pdf_folder: '',
-    gst_rate_default: '18', require_imei: 'true', session_hours: '24', app_version: '4.0.0', shop_type: 'both', default_sale_type: 'Retail', pdf_on_save: 'false', used_block_sale: 'true', credit_limit_block: 'true', scheme_tds_pct: '10', partner_interest: 'false', partner_salary: 'false', partner_interest_pct: '12', push_quiet_from: '22', push_quiet_to: '8', cash_opening: '0',
+    gst_rate_default: '18', require_imei: 'true', session_hours: '24', app_version: '4.2.0', shop_type: 'both', default_sale_type: 'Retail', pdf_on_save: 'false', used_block_sale: 'true', credit_limit_block: 'true', scheme_tds_pct: '10', partner_interest: 'false', partner_salary: 'false', partner_interest_pct: '12', push_quiet_from: '22', push_quiet_to: '8', cash_opening: '0',
     license_valid_till: '', license_plan: 'standard', shop_code: '', archive_enabled: 'true', hot_months: '15', repair_warranty_days: '30', shop_city: '', app_base_url: '',
     logo_file_id: '', theme_primary: '', theme_dark: '', theme_accent: '', theme_mode: '',
     pdf_primary: '', pdf_dark: '', pdf_show_logo: 'true', pdf_title_gst: '', pdf_title_retail: '', pdf_title_repair: '', pdf_terms: '', pdf_footer: '', pdf_thankyou: '', pdf_signature: '', pdf_show_bank: 'false', bank_name: '', bank_account: '', bank_ifsc: '', bank_branch: '', upi_id: ''
@@ -5047,6 +9235,7 @@ function nightlyJob() {
     try { Review.sendDigestIfNeeded(); } catch (e) { console.error(t.code + ' review: ' + e); }
     try { if (!t.master) { Notify.evening(); Notify.prune(); } } catch (e) { console.error(t.code + ' notify: ' + e); }
     try { if (!t.master) License.remind(); } catch (e) { console.error(t.code + ' licence: ' + e); }
+    try { if (!t.master) Auto.daily(); } catch (e) { console.error(t.code + ' auto: ' + e); }
     try { if (!t.master) Biz.usageNight(); } catch (e) { console.error(t.code + ' usage: ' + e); }
     try { Archive.run(); } catch (e) { console.error(t.code + ' archive: ' + e); }
     try { Backup.run(); } catch (e) { console.error(t.code + ' backup: ' + e); }
@@ -5115,7 +9304,7 @@ function liveSelfTest() {
   if (fail) return finish_();
   var mode = function (kind, name) { return Db.all('PaymentModes').filter(function (m) { return name ? m.name === name : m.kind === kind; })[0]; };
   var bal = function (name) { var x = 0; Db.all('JournalEntries').forEach(function (j) { if (j.ledger_name === name && String(j.reversed) !== 'true') x += num_(j.dr) - num_(j.cr); }); return round2_(x); };
-  step('Item, supplier, dealer, kharid (5 phone IMEI ke saath)', function () {
+  step('Item, supplier, dealer, purchase (5 phone IMEI ke saath)', function () {
     var brand = Db.all('Brands')[0];
     var it = Masters.saveItem(ctx, { brand_id: brand.id, model_name: 'Test Phone', variants: [{ ram: '8', storage: '128', colour: 'Black', sale_price: 12000, min_price: 11000 }] });
     d.vid = it.variants[0].id; d.brand = brand.id;
@@ -5145,7 +9334,7 @@ function liveSelfTest() {
     Sales.create(ctx, { customer: { name: 'Finance Cust', mobile: '9000000001' }, lines: [{ variant_id: d.vid, unit_id: d.units[3].id, rate_incl: 12000 }], payments: [{ mode_id: mode('Cash').id, amount: 2000 }, { mode_id: fin.id, amount: 10000, finance: { do_no: 'ST-DO-1', dbd: 300 } }] });
     var deal = Finance.list(ctx, { status: 'open' }).rows[0]; must(deal && deal.expected_net === 9700, 'expected ' + (deal && deal.expected_net));
     var st = Finance.settle(ctx, { items: [{ do_no: 'ST-DO-1', amount: 9700, utr: 'TESTUTR' }] }); must(st.settled.length === 1 && st.settled[0].short === 0, 'settle');
-    must(bal(fin.name) === 0, fin.name + ' balance ' + bal(fin.name)); return 'DBD ₹300 kharche mein, receivable zero';
+    must(bal(fin.name) === 0, fin.name + ' balance ' + bal(fin.name)); return 'DBD ₹300 expense mein, receivable zero';
   });
   step('Claim → credit note (TDS ke saath)', function () {
     var c = Schemes.claim(ctx, { scheme_id: d.sch.id }); must(c.claim.units === 4 && c.claim.expected === 800, 'claim ' + c.claim.units + ' / ' + c.claim.expected);
@@ -5168,7 +9357,7 @@ function liveSelfTest() {
     Earn.saveRule(ctx, { name: 'Test rule', basis: 'per_unit', amount: 50 });
     var c = Earn.compute(ctx, { from: today_(), to: today_() }); must(c.total_incentive === 250, 'incentive ' + c.total_incentive); return 'incentive ₹' + c.total_incentive;
   });
-  step('Khaate barabar (Dr = Cr)', function () {
+  step('Ledgers barabar (Dr = Cr)', function () {
     var dr = 0, cr = 0; Db.all('JournalEntries').forEach(function (j) { if (String(j.reversed) === 'true') return; dr += num_(j.dr); cr += num_(j.cr); });
     must(Math.abs(dr - cr) < 0.05, 'Dr ' + round2_(dr) + ' ≠ Cr ' + round2_(cr)); return '₹' + round2_(dr);
   });
@@ -5177,7 +9366,7 @@ function liveSelfTest() {
     var dl = B2b.dealers(ctx, {}); must(dl.total_owed === 22000, 'dealer owed ' + dl.total_owed);
     must(Home.extras(ctx).schemes, 'home extras'); return 'front ₹' + m.total.front + ' + scheme ₹' + m.total.scheme;
   });
-  step('Partner ka munafa batwara (hissa + byaaj + salary)', function () {
+  step('Partner ka profit batwara (hissa + byaaj + salary)', function () {
     var a = Ledger.ensure('Test Partner A', 'Capital'), b = Ledger.ensure('Test Partner B', 'Capital');
     Accounts.partnerTxn(ctx, { type: 'introduce', partner_ledger_id: a.id, amount: 100000, date: today_() });
     Partners.saveConfig(ctx, { partners: [{ ledger_id: a.id, share_pct: 60, salary_monthly: 0 }, { ledger_id: b.id, share_pct: 40, salary_monthly: 0 }], interest_on: false, salary_on: false });
@@ -5186,19 +9375,39 @@ function liveSelfTest() {
     var done = Partners.distribute(ctx, { from: today_(), to: today_() }), again = false; try { Partners.distribute(ctx, { from: today_(), to: today_() }); } catch (e) { again = true; }
     must(again, 'ek hi dauraan ka batwara do baar ho gaya');
     Partners.cancel(ctx, { id: done.id }); var c = Partners.config(ctx).partners.filter(function (x) { return x.ledger_id === a.id; })[0];
-    must(c.capital === 100000, 'hatane ke baad poonji ' + c.capital); return 'munafa ₹' + v.net_profit + ' → 60 / 40, hatane par poonji wapas';
+    must(c.capital === 100000, 'hatane ke baad poonji ' + c.capital); return 'profit ₹' + v.net_profit + ' → 60 / 40, hatane par poonji wapas';
   });
   step('Tally XML banta hai', function () { var x = Tally.vouchers({ user: admin, device: 'selftest' }, { from: today_(), to: today_() }); must(x && x.xml && x.xml.indexOf('<VOUCHER') > 0, 'XML khaali'); return (x.xml.match(/<VOUCHER /g) || []).length + ' voucher'; });
   step('Module lock (console se)', function () {
     Profile.lock({ user: admin, device: 'selftest' }, { lock: { schemes: true } }); var off = !Profile.on('schemes'); Profile.lock({ user: admin, device: 'selftest' }, { lock: { schemes: false } }); must(off && Profile.on('schemes'), 'lock kaam nahi kiya'); return 'ok';
   });
-  step('Notification ki chaabi (VAPID)', function () { var k = Push.keys(); must(k.pub && k.pub.length > 80, 'key nahi bani'); var sig = Push.sign([1, 2, 3], k.priv); must(sig.length === 64, 'signature'); return 'ok'; });
+  step('Notification ki key (VAPID)', function () { var k = Push.keys(); must(k.pub && k.pub.length > 80, 'key nahi bani'); var sig = Push.sign([1, 2, 3], k.priv); must(sig.length === 64, 'signature'); return 'ok'; });
+  step('Photo / chat se bill (phone stock mein nahi tha)', function () {
+    var r = Smart.check(ctx, { draft: Smart._parse('Jaanch Customer 9000000001 vivo Z9 8/128 356938035643809 mop 15000', null) }); must(r.ready, r.missing.join(' · '));
+    var s = Smart.save(ctx, { draft: r.draft }); must(s.auto_in === 1 && s.lines[0].device && s.lines[0].device.imei1 === '356938035643809', 'phone apne aap stock mein nahi chadha');
+    must(Db.all('ReviewQueue').some(function (q) { return /Purchase baaki/.test(q.type) && q.status === 'open'; }), 'Review mein kaam nahi gaya'); return 'bill ' + s.sale.bill_no + ', purchase baaki Review mein';
+  });
+  step('Yaad: doosra phone usi model ka bina AI (IMEI ke 8 ank)', function () {
+    var r = Smart.read(ctx, { text: 'Jaanch Do 9000000002 14500 cash', codes: [['356938035643817']] });
+    must(r.draft.items[0] && r.draft.items[0].model === 'Z9' && r.via === 'memory', 'model yaad se nahi aaya (' + r.via + ')'); return 'vivo ' + r.draft.items[0].model + ' · ' + r.via;
+  });
+  step('Ek line mein expense + sawaal', function () {
+    var e = Auto.say(ctx, { text: 'chai 50 cash' }); must(e.kind === 'expense' && e.ready, 'expense nahi samjha'); Auto.saySave(ctx, { draft: e.draft });
+    var e2 = Auto.say(ctx, { text: 'chai 60' }); must(e2.via === 'memory', 'doosri baar yaad se nahi aaya');
+    var a = Auto.say(ctx, { text: 'aaj ka expense kitna' }); must(a.kind === 'answer', 'sawaal nahi samjha'); return a.title + ' ' + a.big;
+  });
+  step('Stock ginti + GSTR-1 ki file', function () {
+    var au = Auto.audit(ctx, { imeis: ['356938035643809'] }); must(au.extra.length === 1, 'bika hua phone "zyada" mein nahi aaya');
+    Db.upsertBy('Settings', 'key', { key: 'shop_gstin', value: '07NZIPS5107J1ZQ', updated_at: nowIso_() });
+    var g = Auto.gstr1({ user: Db.findOne('Users', 'role', 'super_admin') || ctx.user }, { period: today_().slice(0, 7) }); must(JSON.parse(g.json).fp.length === 6, 'GSTR-1 JSON nahi bani'); return g.file_name;
+  });
+  step('Photo padhne wali AI (Gemini)', function () { return Smart.selfTest(); });
   step('PDF bill banta hai (Drive)', function () { var s = Db.all('Sales')[0]; var url = Pdf.link(ctx, { id: s.id }).url; must(url, 'PDF nahi bana'); return 'ok'; });
   return finish_();
 
   function finish_() {
-    try { Tenant.resolve(''); var row = Db.findOne('Clients', 'code', code); if (row) Db.deleteRows('Clients', [row._row]); Tenant.invalidate(code); if (sheetId) DriveApp.getFileById(sheetId).setTrashed(true); out.push('✔ Temporary dukaan mita di'); }
-    catch (e) { out.push('✖ Temporary dukaan mitane mein dikkat (haath se hata dein: "' + code + '") — ' + e.message); }
+    try { Tenant.resolve(''); var row = Db.findOne('Clients', 'code', code); if (row) Db.deleteRows('Clients', [row._row]); Tenant.invalidate(code); if (sheetId) DriveApp.getFileById(sheetId).setTrashed(true); out.push('✔ Temporary shop mita di'); }
+    catch (e) { out.push('✖ Temporary shop mitane mein dikkat (haath se hata dein: "' + code + '") — ' + e.message); }
     out.push(fail ? '✖ ' + fail + ' JAANCH FAIL — jis line ke aage ✖ hai wo poori line bhej do.' : '✔ LIVE SELF-TEST PASS — asli Google server par sab chal raha hai.');
     Logger.log('\n' + out.join('\n'));
     return out;

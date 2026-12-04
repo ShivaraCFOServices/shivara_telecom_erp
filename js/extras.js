@@ -38,13 +38,13 @@
   var L0 = window.L0;
 
   Screens.words = function () {
-    var pg = K.page(L0('Apne shabd', 'Your own words', 'अपने शब्द'), L0('jo naam aap bolte hain wahi software mein dikhe', 'the software uses the names you use'), '#/more');
+    var pg = K.page(L0('Apne shabd', 'Your own words', 'अपने शब्द'), L0('jo name aap bolte hain wahi software mein dikhe', 'the software uses the names you use'), '#/more');
     var cur = customWords(), ins = {}, open = API.on('custom_words') && API.can('settings'), lg = lang3();
     var send = function (btn, words) { K.run(btn, API.call('words.save', { words: words }), L0('Save ho gaya', 'Saved'), function (s2) { API.state.settings = s2; App.render(); }); };
     var save = h('button', { class: 'btn gold mt', onClick: function () { var d = {}; Object.keys(ins).forEach(function (k) { d[k] = ins[k].value; }); send(save, d); } }, L0('Save', 'Save'));
     var reset = h('button', { class: 'btn ghost mt', onClick: function () { var d = {}; Object.keys(ins).forEach(function (k) { d[k] = ''; }); send(reset, d); } }, L0('Sab wapas pehle jaisa', 'Reset all to the usual names'));
     pg.set([
-      h('div', { class: 'note mb' }, L0('Har shabd ke aage wo naam likhiye jo aapke yahan chalta hai. Khaali chhodenge to pehle wala naam rahega. Badla hua naam menu, button, report aur sandesh sab jagah dikhega.', 'Next to each word, type the name used in your business. Leave it blank to keep the usual name. The new name shows in menus, buttons, reports and messages.')),
+      h('div', { class: 'note mb' }, L0('Har shabd ke aage wo name likhiye jo aapke yahan chalta hai. Khaali chhodenge to pehle wala name rahega. Badla hua name menu, button, report aur message sab jagah dikhega.', 'Next to each word, type the name used in your business. Leave it blank to keep the usual name. The new name shows in menus, buttons, reports and messages.')),
       open ? null : h('div', { class: 'note red mb' }, L0('Ye suvidha abhi band hai. Shabd badalne ke liye apne software wale se baat karein.', 'This feature is switched off. Please talk to your software provider to change words.')),
       h('div', { class: 'card' }, (API.state.words || []).map(function (w) {
         var label = lg === 'hinglish' ? w.base : ((w.f[lg] || [])[0] || w.base); label = label.charAt(0).toUpperCase() + label.slice(1);
@@ -95,7 +95,7 @@
       API.call('docs.get', { type: type, id: id }).then(function (g) {
         var sh, btns = [];
         if (g.can.edit) btns.push(h('button', { class: 'btn gold', onClick: function () { sh.close(); Doc.edit[type](g, done); } }, L0('Edit karo (number wahi rahega)', 'Edit (keeps the same number)', 'एडिट करो (नंबर वही रहेगा)')));
-        else if (g.no_payload && Doc.has('doc_edit')) btns.push(h('div', { class: 'note mb small' }, L0('Ye tab bana tha jab edit is dukaan ke liye chalu nahi tha, isliye seedha edit nahi hoga. Cancel karke naya bana lein.', 'This was made while editing was not switched on for this shop, so it cannot be edited directly. Cancel it and make a new one.')));
+        else if (g.no_payload && Doc.has('doc_edit')) btns.push(h('div', { class: 'note mb small' }, L0('Ye tab bana tha jab edit is shop ke liye chalu nahi tha, isliye seedha edit nahi hoga. Cancel karke naya bana lein.', 'This was made while editing was not switched on for this shop, so it cannot be edited directly. Cancel it and make a new one.')));
         if (g.can.cancel) btns.push(h('button', { class: 'btn ghost mt', onClick: function () { UI.prompt(L0('Cancel karna hai', 'Cancel this', 'कैंसल करना है') + ' · ' + g.no, L0('Kaaran', 'Reason', 'कारण')).then(function (why) { if (why === null) return; API.call('docs.cancel', { type: type, id: id, reason: why }).then(function () { UI.toast(g.no + ' cancel', 'ok'); sh.close(); done(); }).catch(function (e) { UI.toast(e.message, 'err', 6000); }); }); } }, L0('Cancel karo (number wapas nahi milega)', 'Cancel (the number is not reused)', 'कैंसल करो (नंबर वापस नहीं मिलेगा)')));
         if (g.can.remove) btns.push(h('button', { class: 'btn red mt', onClick: function () { UI.confirm(g.no + ': ' + L0('ye poori tarah hat jaayega aur ye number agle kaagaz ko mil jaayega. Delete karein?', 'this will be removed completely and its number will go to the next one. Delete?', 'ये पूरी तरह हट जाएगा और ये नंबर अगले काग़ज़ को मिल जाएगा। डिलीट करें?')).then(function (ok) { if (!ok) return; API.call('docs.remove', { type: type, id: id }).then(function () { UI.toast(g.no + ' delete', 'ok'); sh.close(); done(); }).catch(function (e) { UI.toast(e.message, 'err', 6000); }); }); } }, L0('Delete karo (number wapas milega)', 'Delete (the number is reused)', 'डिलीट करो (नंबर वापस मिलेगा)')));
         else if (!g.last && Doc.has('doc_delete')) btns.push(h('div', { class: 'xs mute mt' }, L0('Delete sirf series ke sabse aakhri number ka hota hai. Is ke baad aur number ban chuke hain.', 'Only the last number of a series can be deleted. Later numbers exist after this one.')));
@@ -111,7 +111,7 @@
         UI.toast(g.no + ': ' + L0('badlaav karke Save dabayein', 'make your changes and press Save'), 'ok', 5000);
       },
       purchase: function (g) {
-        var d = g.payload._draft; if (!d) return UI.toast(L0('Ye kharid is screen se nahi bani thi, isliye yahan nahi khulegi. Cancel karke nayi banayein.', 'This purchase was not made from this screen, so it cannot open here. Cancel it and make a new one.'), 'err', 6000);
+        var d = g.payload._draft; if (!d) return UI.toast(L0('Ye purchase is screen se nahi bani thi, isliye yahan nahi khulegi. Cancel karke nayi banayein.', 'This purchase was not made from this screen, so it cannot open here. Cancel it and make a new one.'), 'err', 6000);
         d.edit_id = g.id; d.edit_no = g.no; sessionStorage.setItem('gs_pur_draft', JSON.stringify(d)); location.hash = '#/purchase'; App.render();
         UI.toast(g.no + ': ' + L0('badlaav karke Save dabayein', 'make your changes and press Save'), 'ok', 5000);
       },
@@ -121,14 +121,14 @@
           var heads = ls.filter(function (l) { return l.kind === 'Expense'; }), from = ls.filter(function (l) { return l.kind === 'Cash' || l.kind === 'Bank' || l.kind === 'Capital'; });
           var dt = K.dateInp(p.date || ''), head = Quick.canLedger(['Expense']) ? Quick.attach(K.sel(heads.map(function (l) { return [l.id, l.name]; }), p.ledger_id), Quick.label.ledger(), Quick.ledger(['Expense'], heads)) : K.sel(heads.map(function (l) { return [l.id, l.name]; }), p.ledger_id), amt = K.inp(p.amount, { inputmode: 'decimal' }), pf = K.sel(from.map(function (l) { return [l.id, l.name]; }), p.paid_from_ledger_id), nt = K.inp(p.notes || '');
           var btn = h('button', { class: 'btn gold mt', onClick: function () { Doc.save(btn, g, { date: dt.value, ledger_id: head.value, amount: UI.num(amt.value), paid_from_ledger_id: pf.value, notes: nt.value, bill_url: p.bill_url || '' }, done, sh); } }, L0('Save', 'Save'));
-          var sh = UI.sheet(g.no + ' · ' + L0('Kharcha edit', 'Edit expense'), h('div', null, [K.F(L0('Tareekh', 'Date'), dt), K.F(L0('Kis cheez ka', 'Head'), head), K.F(L0('Rakam', 'Amount'), amt), K.F(L0('Kahan se diya', 'Paid from'), pf), K.F(L0('Note', 'Note'), nt), btn]));
+          var sh = UI.sheet(g.no + ' · ' + L0('Expense edit', 'Edit expense'), h('div', null, [K.F(L0('Date', 'Date'), dt), K.F(L0('Kis cheez ka', 'Head'), head), K.F(L0('Amount', 'Amount'), amt), K.F(L0('Kahan se diya', 'Paid from'), pf), K.F(L0('Note', 'Note'), nt), btn]));
         }).catch(function (e) { UI.toast(e.message, 'err'); });
       },
       payment: function (g, done) {
         var p = g.payload, modes = (API.state.masters.paymentModes || []).filter(function (m) { return m.kind !== 'Credit' && m.kind !== 'Finance' && m.kind !== 'Exchange'; });
         var dt = K.dateInp(p.date || ''), amt = K.inp(p.amount, { inputmode: 'decimal' }), md = K.sel(modes.map(function (m) { return [m.id, m.name]; }), p.mode_id), rf = K.inp(p.ref_no || ''), nt = K.inp(p.notes || '');
         var btn = h('button', { class: 'btn gold mt', onClick: function () { Doc.save(btn, g, { side: p.side, party_id: p.party_id, amount: UI.num(amt.value), mode_id: md.value, date: dt.value, ref_no: rf.value, notes: nt.value }, done, sh); } }, L0('Save', 'Save'));
-        var sh = UI.sheet(g.no + ' · ' + (p.side === 'Payable' ? L0('Payment edit', 'Edit payment') : L0('Receipt edit', 'Edit receipt')), h('div', null, [h('div', { class: 'note mb small' }, L0('Save karne par ye rakam party ke sabse purane baaki bill par apne aap lag jaayegi.', 'On save the amount is adjusted against the party\'s oldest pending bills.')), K.F(L0('Tareekh', 'Date'), dt), K.F(L0('Rakam', 'Amount'), amt), K.F(L0('Kaise', 'Mode'), md), K.F(L0('Ref no.', 'Ref no.'), rf), K.F(L0('Note', 'Note'), nt), btn]));
+        var sh = UI.sheet(g.no + ' · ' + (p.side === 'Payable' ? L0('Payment edit', 'Edit payment') : L0('Receipt edit', 'Edit receipt')), h('div', null, [h('div', { class: 'note mb small' }, L0('Save karne par ye amount party ke sabse purane baaki bill par apne aap lag jaayegi.', 'On save the amount is adjusted against the party\'s oldest pending bills.')), K.F(L0('Date', 'Date'), dt), K.F(L0('Amount', 'Amount'), amt), K.F(L0('Kaise', 'Mode'), md), K.F(L0('Ref no.', 'Ref no.'), rf), K.F(L0('Note', 'Note'), nt), btn]));
       },
       journal: function (g, done) {
         var p = g.payload;
@@ -137,12 +137,12 @@
           if (p.from_ledger_id !== undefined) {
             var fr = K.sel(opts, p.from_ledger_id), to = K.sel(opts, p.to_ledger_id), amt = K.inp(p.amount, { inputmode: 'decimal' }), nt = K.inp(p.notes || '');
             btn = h('button', { class: 'btn gold mt', onClick: function () { Doc.save(btn, g, { from_ledger_id: fr.value, to_ledger_id: to.value, amount: UI.num(amt.value), date: dt.value, notes: nt.value }, done, sh); } }, L0('Save', 'Save'));
-            sh = UI.sheet(g.no + ' · ' + L0('Transfer edit', 'Edit transfer'), h('div', null, [K.F(L0('Tareekh', 'Date'), dt), K.F(L0('Kahan se', 'From'), fr), K.F(L0('Kahan', 'To'), to), K.F(L0('Rakam', 'Amount'), amt), K.F(L0('Note', 'Note'), nt), btn]));
+            sh = UI.sheet(g.no + ' · ' + L0('Transfer edit', 'Edit transfer'), h('div', null, [K.F(L0('Date', 'Date'), dt), K.F(L0('Kahan se', 'From'), fr), K.F(L0('Kahan', 'To'), to), K.F(L0('Amount', 'Amount'), amt), K.F(L0('Note', 'Note'), nt), btn]));
             return;
           }
           var nar = K.inp(p.narration || ''), rows = p.lines.map(function (l) { return { led: Quick.canLedger([]) ? Quick.attach(K.sel(opts, l.ledger_id), Quick.label.ledger(), Quick.ledger(null, ls)) : K.sel(opts, l.ledger_id), dr: K.inp(l.dr || '', { inputmode: 'decimal', placeholder: 'Dr' }), cr: K.inp(l.cr || '', { inputmode: 'decimal', placeholder: 'Cr' }) }; });
           btn = h('button', { class: 'btn gold mt', onClick: function () { Doc.save(btn, g, { date: dt.value, narration: nar.value, lines: rows.map(function (r) { return { ledger_id: r.led.value, dr: UI.num(r.dr.value), cr: UI.num(r.cr.value) }; }) }, done, sh); } }, L0('Save', 'Save'));
-          sh = UI.sheet(g.no + ' · ' + L0('Journal edit', 'Edit journal'), h('div', null, [K.F(L0('Tareekh', 'Date'), dt), K.F(L0('Narration', 'Narration'), nar)].concat(rows.map(function (r) { return h('div', { class: 'row', style: { marginBottom: '8px' } }, [h('div', { style: { flex: 2 } }, r.led), h('div', { style: { flex: 1 } }, r.dr), h('div', { style: { flex: 1 } }, r.cr)]); })).concat([btn])));
+          sh = UI.sheet(g.no + ' · ' + L0('Journal edit', 'Edit journal'), h('div', null, [K.F(L0('Date', 'Date'), dt), K.F(L0('Narration', 'Narration'), nar)].concat(rows.map(function (r) { return h('div', { class: 'row', style: { marginBottom: '8px' } }, [h('div', { style: { flex: 2 } }, r.led), h('div', { style: { flex: 1 } }, r.dr), h('div', { style: { flex: 1 } }, r.cr)]); })).concat([btn])));
         }).catch(function (e) { UI.toast(e.message, 'err'); });
       }
     }
@@ -185,17 +185,17 @@
       ['Esc', L('Peeche / band karo', 'Back / close'), doBack, true, 'gen'],
       ['Alt+C', L('Naya banao', 'Create new'), doNew, true, 'gen'],
       ['Ctrl+P', 'Print', doPrint, true, 'gen'],
-      ['F2', L('Tareekh badlo', 'Change date'), doDate, true, 'gen'],
+      ['F2', L('Date badlo', 'Change date'), doDate, true, 'gen'],
       ['/', L('Khojo', 'Search'), doSearch, true, 'gen']
     ];
     if (master) return G.concat([['Alt+H', L('Console (client ki list)', 'Console (client list)'), go('#/console'), true, 'go']]);
     return G.concat([
-      ['F8', L('Naya bill (bikri)', 'New bill (sale)'), go('#/sale'), can('sale'), 'tally'],
-      ['F9', L('Maal aaya', 'Purchase'), go('#/purchase'), can('purchase'), 'tally'],
+      ['F8', L('Naya bill (sale)', 'New bill (sale)'), go('#/sale'), can('sale'), 'tally'],
+      ['F9', L('Purchase', 'Purchase'), go('#/purchase'), can('purchase'), 'tally'],
       ['F5', L('Payment (paisa diya)', 'Payment (money paid)'), go('#/parties'), can('accounts') || can('parties'), 'tally'],
       ['F6', L('Receipt (paisa aaya)', 'Receipt (money received)'), go('#/pending'), can('sale'), 'tally'],
       ['F4', L('Contra (cash / bank)', 'Contra (cash / bank)'), go('#/accounts'), can('accounts') && on('accounts'), 'tally'],
-      ['F7', L('Journal / kharcha', 'Journal / expense'), go(on('accounts') && can('accounts') ? '#/accounts' : '#/expense'), can('accounts') || can('expense'), 'tally'],
+      ['F7', L('Journal / expense', 'Journal / expense'), go(on('accounts') && can('accounts') ? '#/accounts' : '#/expense'), can('accounts') || can('expense'), 'tally'],
       ['Alt+H', 'Home', go('#/home'), true, 'go'],
       ['Alt+B', L('Bill ki list', 'Bills'), go('#/bills'), true, 'go'],
       ['Alt+S', 'Stock', go('#/stock'), can('stock'), 'go'],

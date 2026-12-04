@@ -51,8 +51,33 @@ window.App = (function () {
     'words': function () { return Screens.words(); },
     'series': function () { return Screens.series(); },
     'suvidha': function () { return Screens.suvidha(); },
-    'inbox': function () { return Screens.inbox(); }
+    'inbox': function () { return Screens.inbox(); },
+    'smart': function () { return Screens.smart(); },
+    // v4.2: ye screen zaroorat par hi load hoti hain (LAZY) taaki app halka rahe
+    'auto': function () { return Screens.auto(); },
+    'scan': function (p) { return Screens.scan(p); },
+    'buy': function (p) { return Screens.buy(p); },
+    'audit': function () { return Screens.audit(); },
+    'ask': function (p) { return Screens.ask(p); },
+    'memory': function () { return Screens.memory(); },
+    'bank': function () { return Screens.bank(); },
+    'twob': function () { return Screens.twob(); },
+    'upload': function (p) { return Screens.upload(p); },
+    'remind': function () { return Screens.remind(); }
   };
+  var PART = { a: ['js/tools.js', 'js/screens10.js'], b: ['js/tools.js', 'js/screens11.js'] };
+  var LAZY = { auto: 'a', scan: 'a', buy: 'a', audit: 'a', ask: 'a', memory: 'a', bank: 'b', twob: 'b', upload: 'b', remind: 'b' };
+  var got = {};
+  /** Script ek ke baad ek, sirf ek baar. → Promise */
+  function need(files) {
+    return (files || []).reduce(function (p, f) {
+      return p.then(function () {
+        if (got[f]) return got[f];
+        got[f] = new Promise(function (ok, bad) { var el = document.createElement('script'); el.src = f + '?v=' + ((window.APP_CONFIG || {}).APP_VERSION || ''); el.onload = ok; el.onerror = function () { delete got[f]; bad(new Error(L('Ye hissa load nahi hua. Internet dekh kar dobara kholein.', 'This part did not load. Check the internet and reopen.'))); }; document.head.appendChild(el); });
+        return got[f];
+      });
+    }, Promise.resolve());
+  }
   function parse() {
     var hsh = location.hash.replace(/^#\/?/, '') || 'home';
     var q = {}, qi = hsh.indexOf('?');
@@ -70,6 +95,12 @@ window.App = (function () {
     if (consoleOnly && ['console', 'password', 'users', 'audit', 'review', 'login'].indexOf(r.route) < 0) { location.hash = '#/console'; return; }
     var fn = ROUTES[r.route] || ROUTES.home;
     UI.closeAllSheets();
+    var part = PART[LAZY[r.route]];
+    if (part && !part.ready) {
+      root.innerHTML = ''; root.appendChild(UI.spinner());
+      need(part).then(function () { part.ready = true; render(); }, function (e) { root.innerHTML = ''; root.appendChild(UI.h('div', { class: 'content' }, [UI.h('div', { class: 'note red' }, e.message), UI.h('a', { class: 'btn ghost mt', href: '#/home' }, 'Home')])); });
+      return;
+    }
     var draw = function () {
       try { var el = fn(r.params, r.rest); root.innerHTML = ''; root.appendChild(el); window.scrollTo(0, 0); if (window.Keys) Keys.panel(); }
       catch (e) { console.error(e); root.innerHTML = ''; root.appendChild(UI.h('div', { class: 'content' }, UI.h('div', { class: 'note red' }, e.message))); }
@@ -122,5 +153,5 @@ window.App = (function () {
     API.restore().then(function () { if (!location.hash) location.hash = API.state.user ? '#/home' : '#/login'; render(); brandP.then(function () { if (location.hash === '#/login') render(); }); });
   }
   boot();
-  return { render: render, install: install };
+  return { render: render, install: install, need: need, tools: function () { return need(['js/tools.js']); } };
 })();

@@ -10,7 +10,7 @@
  */
 window.APP_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbw6y3zM1JyvOe_E6PtVDzeABLzd4wkU3hY_ZI4wibEs2lk1JheTCx_P5jCCNK7I7K1x-w/exec',
-  APP_VERSION: '4.0.0',
+  APP_VERSION: '4.2.0',
   PRODUCT_NAME: 'Shivara Telecom ERP',
   PRODUCT_TAGLINE: 'Efficiency · Visibility · Growth',
   PRODUCT_LOGO: 'icons/product.png',
