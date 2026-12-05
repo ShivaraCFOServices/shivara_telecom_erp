@@ -641,7 +641,26 @@ var Auth = (function () {
     return { ok: true };
   }
 
-  return { hash: hash, login: login, logout: logout, userFromToken: userFromToken, can: can, require: require, perms: perms, publicUser: publicUser, listUsers: listUsers, saveUser: saveUser, changePassword: changePassword, ROLE_DEFAULTS: ROLE_DEFAULTS, PERMS: PERMS };
+  /**
+   * User ko hamesha ke liye hatana: sirf tab jab usne koi entry nahi ki. Entry ho to hata nahi sakte (purane record par uska naam hai) → band karo.
+   */
+  function removeUser(ctx, p) {
+    require(ctx.user, 'users');
+    var u = Db.byId('Users', (p || {}).id); if (!u) throw apiError_('Ye user nahi mila', 404);
+    if (u.id === ctx.user.id) throw apiError_('Apna hi login delete nahi kar sakte');
+    if (u.role === 'super_admin') throw apiError_('Super Admin delete nahi hota', 403);
+    if (u.role === 'owner' && Db.all('Users').filter(function (x) { return x.role === 'owner' && String(x.active) !== 'false'; }).length <= 1) throw apiError_('Ye aakhri owner hai, ise delete nahi kar sakte');
+    var used = [], has = function (table, key, label) { try { if (Db.all(table).some(function (r) { return r[key] === u.id; })) used.push(label); } catch (e) { } };
+    has('Sales', 'created_by', 'bill'); has('Purchases', 'created_by', 'purchase'); has('Expenses', 'created_by', 'expense'); has('Payments', 'created_by', 'payment'); has('JournalEntries', 'created_by', 'ledger entry');
+    has('RepairJobs', 'created_by', 'repair job'); has('StockMoves', 'user_id', 'stock entry'); has('Ledgers', 'user_id', 'partner ledger'); has('StockAudits', 'created_by', 'stock ginti');
+    if (used.length) throw apiError_(u.name + ' ne entry ki hai (' + used.join(', ') + '), isliye delete nahi ho sakta. "Active" ka tick hata kar band kar dein.', 409);
+    var gone = function (table, key) { try { var rows = Db.all(table).filter(function (r) { return r[key] === u.id; }).map(function (r) { return r._row; }); if (rows.length) Db.deleteRows(table, rows); } catch (e) { } };
+    gone('Sessions', 'user_id'); gone('TgLinks', 'user_id'); gone('PushSubs', 'user_id');
+    Db.deleteRows('Users', [Db.byId('Users', u.id)._row]);
+    Audit.log(ctx.user, 'DELETE', 'Users', u.id, { username: u.username, name: u.name, role: u.role }, ctx.device);
+    return listUsers(ctx);
+  }
+  return { removeUser: removeUser, hash: hash, login: login, logout: logout, userFromToken: userFromToken, can: can, require: require, perms: perms, publicUser: publicUser, listUsers: listUsers, saveUser: saveUser, changePassword: changePassword, ROLE_DEFAULTS: ROLE_DEFAULTS, PERMS: PERMS };
 })();
 
 
@@ -957,6 +976,7 @@ var ROUTES = {
   'auth.changePassword': { fn: function (ctx, d) { return Auth.changePassword(ctx, d); } },
   'users.list': { perm: 'users', fn: function (ctx) { return Auth.listUsers(ctx); } },
   'users.save': { perm: 'users', fn: function (ctx, d) { return Auth.saveUser(ctx, d); } },
+  'users.remove': { perm: 'users', fn: function (ctx, d) { return Auth.removeUser(ctx, d); } },
 
   // masters
   'masters.all': { fn: function (ctx) { return Masters.all(); } },
