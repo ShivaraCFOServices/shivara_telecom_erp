@@ -4004,7 +4004,7 @@ var Smart = (function () {
     var link = tgLinkOf_(ctx.user.id);
     return {
       ai: !!aiKey_(), ai_own: !!own_('GEMINI_KEY'), model: model_(), used: num_(Db.setting('smart_used_' + today_().slice(0, 7), 0)), usage: Memory.usage(),
-      auto_stock: Db.setting('smart_auto_stock', 'true') === 'true',
+      auto_stock: Db.setting('smart_auto_stock', 'true') === 'true', tg_preview: Db.setting('tg_preview', 'false') === 'true',
       telegram: { on: !!own_('TG_TOKEN'), bot: own_('TG_BOT'), linked: !!link, linked_as: link ? link.name : '' }
     };
   }
@@ -4019,6 +4019,7 @@ var Smart = (function () {
       Audit.log(ctx.user, 'ALTER', 'Smart', 'gemini_key', { set: !!k }, ctx.device);
     }
     if ('model' in d) Db.upsertBy('Settings', 'key', { key: 'smart_model', value: String(d.model || '').replace(/[^\w.\-]/g, '').slice(0, 60), updated_at: nowIso_() });
+    if ('tg_preview' in d) Db.upsertBy('Settings', 'key', { key: 'tg_preview', value: d.tg_preview ? 'true' : 'false', updated_at: nowIso_() });
     if ('auto_stock' in d) Db.upsertBy('Settings', 'key', { key: 'smart_auto_stock', value: d.auto_stock ? 'true' : 'false', updated_at: nowIso_() });
     if ('tg_token' in d) tgSetup_(ctx, String(d.tg_token || '').trim(), String(d.api_url || ''));
     return status(ctx);
@@ -4053,6 +4054,7 @@ var Smart = (function () {
       'Rules:',
       '1. Copy IMEI, serial number, model code and GSTIN exactly as printed. An IMEI has 15 digits. Never guess, repair or complete characters you cannot read clearly: leave that field empty and say so in "note".',
       '2. For brand, model code, RAM, storage and colour the printed label wins over what the staff typed (they often type a wrong or older model name). If the two disagree, use the label and mention it in "note". "model" is the marketing name without the brand; use the staff\'s words or your own knowledge for it only when you are sure, otherwise put the printed model code there too.',
+      '2a. "model_no" is the model code printed on the label, usually right after the word "Model" (Samsung "Model : SM-S938B/DS", vivo "V2558", Apple "A3293", Xiaomi "2412DPC0AI"). Whenever the label shows it you MUST return it in model_no, copied exactly. It is NOT the marketing name. If you recognise the model code and it does not match the marketing name the staff typed (e.g. code SM-S938B is a Galaxy S25 Ultra but staff typed S24 Ultra), keep the name the code stands for and say so in "note". "serial" is the value printed after S/N or Serial No.; leave it empty when it is not visible.',
       '3. RAM and storage are plain numbers in GB ("8/128" means ram 8, storage 128; 1TB is 1024). Colour as printed, without a year or code suffix.',
       '4. Words like mop, rate, price, final, including, "me diya", a bare amount: the selling price of the phone, GST included.',
       '5. Payment words: cash / nakad · online / upi / gpay / phonepe / paytm / bank / neft / transfer · card / swipe · finance / EMI / a finance company name · udhar / baaki / credit / "baad mein". The shop\'s payment modes are: ' + modes.join(', ') + '. Use one of these names when it fits, otherwise the staff\'s own word. Split when they say so ("20000 cash baaki online"). If nothing is said about payment, return no payments.',
@@ -4479,6 +4481,29 @@ var Smart = (function () {
     Audit.log(ctx.user, 'ALTER', 'StockUnits', unit.id, { kharid_judi: patch.purchase_id, landing_cost: cost }, ctx.device);
   }
 
+  /**
+   * Draft se bill ka PREVIEW (PDF blob). Kuch save nahi hota: na bill number lagta hai, na stock hilta hai.
+   * Hisaab wahi tareeka: rate GST shamil → taxable + GST. Asli bill Save par Sales.create banata hai.
+   */
+  function previewPdf_(ctx, r) {
+    var d = r.draft, s = Db.settingsMap(), V = Db.index('Variants', 'id'), I = Db.index('Items', 'id');
+    var home = String(s.shop_state_code || '07'), st = d.customer.gstin ? d.customer.gstin.slice(0, 2) : home, inter = st !== home, def = num_(s.gst_rate_default || 18);
+    var party = d.customer.party_id ? Db.byId('Parties', d.customer.party_id) : null;
+    var lines = d.items.map(function (it, n) {
+      var v = V[it.variant_id] || {}, im = I[v.item_id] || {}, rate = im.gst_rate === undefined || im.gst_rate === '' ? def : num_(im.gst_rate);
+      var amount = round2_(it.price), taxable = round2_(amount * 100 / (100 + rate)), tax = round2_(amount - taxable);
+      return { id: 'PV' + n, line_type: it.condition === 'Old' ? 'OldPhone' : 'Item', variant_id: it.variant_id || '', unit_id: '', description: itemName_(it) + (it.condition === 'Old' ? ' (Pre-owned)' : ''), hsn: String(im.hsn || '85171300'), qty: 1, rate_incl: amount, taxable: taxable, gst_rate: rate,
+        cgst: inter ? 0 : round2_(tax / 2), sgst: inter ? 0 : round2_(tax - round2_(tax / 2)), igst: inter ? tax : 0, amount: amount, imei: it.imei1,
+        device: { brand: it.brand, model: it.model, model_no: it.model_no || String(im.model_no || ''), ram: it.ram, storage: it.storage, colour: it.colour, category: im.category || 'Phone', imei1: it.imei1, imei2: it.imei2, serial: it.serial, condition: it.condition } };
+    });
+    var sum = function (k) { return round2_(lines.reduce(function (a, l) { return a + num_(l[k]); }, 0)); };
+    var paid = round2_(d.payments.reduce(function (a, p) { return a + (p.kind === 'Credit' ? 0 : num_(p.amount)); }, 0)), total = round2_(r.total);
+    var sale = { id: 'PREVIEW', bill_no: 'PREVIEW', date: d.date || today_(), party_id: d.customer.party_id || '', cust_name: d.customer.name || 'Walk-in Customer', cust_mobile: d.customer.mobile || '', cust_gstin: d.customer.gstin || '', cust_state: st, cust_address: d.customer.address || (party ? String(party.address || '') : ''), cust_contact: d.customer.contact || '', salesperson: ctx.user.name,
+      taxable: sum('taxable'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), round_off: 0, total: total, exchange_value: 0, net_payable: total, paid: paid, pending: round2_(Math.max(0, total - paid)), template: d.bill_type === 'GST' ? 'GST' : 'Retail', status: 'Active', doc_type: '', extra_json: '' };
+    var pays = d.payments.map(function (p) { return { mode_name: p.mode, kind: p.kind, amount: p.amount, ref_no: p.ref || '', status: p.kind === 'Credit' ? 'Pending' : 'Received' }; });
+    return Pdf.previewBlob(sale, lines, pays);
+  }
+
   // ======================= Telegram =======================
   function tg_(method, payload, token) {
     var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + (token || own_('TG_TOKEN')) + '/' + method, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload || {}), muteHttpExceptions: true });
@@ -4594,7 +4619,17 @@ var Smart = (function () {
       var res = read(ctx, { text: text, images: imgs, draft: draft });
       if (res.other) { tg_('sendMessage', { chat_id: chat, text: res.reply }); return; }
       keep(res.draft);
-      tg_('sendMessage', { chat_id: chat, text: res.text + (res.ready ? '' : '\n\nJo kam hai wo likh kar bhej do.'), reply_markup: res.ready ? { inline_keyboard: [[{ text: '✅ Save · bill banao', callback_data: 'save' }, { text: '❌ Chhodo', callback_data: 'cancel' }]] } : { inline_keyboard: [[{ text: '❌ Chhodo', callback_data: 'cancel' }]] } });
+      var kb = { inline_keyboard: [[{ text: '✅ Save · bill banao', callback_data: 'save' }, { text: '❌ Chhodo', callback_data: 'cancel' }]] }, shown = false;
+      // Preview (dukaan ki setting): Save se pehle bill jaisa hi PDF, upar laal patti "PREVIEW". Na ban paaye to wahi likha hua draft
+      if (res.ready && Db.setting('tg_preview', 'false') === 'true') {
+        try {
+          tg_('sendChatAction', { chat_id: chat, action: 'upload_document' });
+          var cap = '👀 PREVIEW (abhi save nahi hua)\n' + (res.draft.customer.name || 'Walk-in Customer') + ' · ₹ ' + Pdf.fmt(res.total) + (res.warnings.length ? '\n\n⚠️ ' + res.warnings.join('\n⚠️ ') : '') + '\n\nSahi ho to Save dabao. Galat ho to seedha likh do (jaise "rate 45000 karo").';
+          var pr = UrlFetchApp.fetch('https://api.telegram.org/bot' + own_('TG_TOKEN') + '/sendDocument', { method: 'post', payload: { chat_id: chat, caption: cap.slice(0, 1000), document: previewPdf_(ctx, res), reply_markup: JSON.stringify(kb) }, muteHttpExceptions: true });
+          shown = pr.getResponseCode() === 200;
+        } catch (ePv) { console.error('tg preview: ' + ePv); }
+      }
+      if (!shown) tg_('sendMessage', { chat_id: chat, text: res.text + (res.ready ? '' : '\n\nJo kam hai wo likh kar bhej do.'), reply_markup: res.ready ? { inline_keyboard: [[{ text: '✅ Save · bill banao', callback_data: 'save' }, { text: '❌ Chhodo', callback_data: 'cancel' }]] } : { inline_keyboard: [[{ text: '❌ Chhodo', callback_data: 'cancel' }]] } });
     } catch (err) {
       console.error('telegram: ' + (err && err.stack ? err.stack : err));
       if (chat) { try { tg_('sendMessage', { chat_id: chat, text: '✖ ' + Words.apply(String((err && err.message) || err)).slice(0, 500) }); } catch (e9) { } }
@@ -8844,7 +8879,8 @@ var Pdf = (function () {
   /** Make the PDF at save time? Off by default (it costs 3–6 s per document) — the bill prints from the browser, and Pdf.link makes the PDF when someone asks for it. */
   function auto() { return Db.setting('pdf_on_save', 'false') === 'true'; }
 
-  function generateSale(sale, lines, payments, exchange) {
+  /** Bill ka HTML (PDF banne se pehle). preview = true ho to upar laal patti: ye bill abhi save nahi hua. */
+  function saleHtml_(sale, lines, payments, exchange, preview) {
     var s = Db.settingsMap();
     try { Sales.device(lines, sale); } catch (eDev) { }
     var tpl = tpl_('Invoice');
@@ -8857,11 +8893,20 @@ var Pdf = (function () {
       s: s, sale: sale, lines: lines, payments: payments.filter(function (p) { return p.status !== 'Void'; }), exchange: exchange, inter: inter, tax: tax, simple: simple,
       title: sale.doc_type === 'CreditNote' ? 'CREDIT NOTE' : sale.template === 'Repair' ? (s.pdf_title_repair || 'REPAIR BILL') : ((simple || sale.template === 'Retail') ? (s.pdf_title_retail || 'INVOICE') : (s.pdf_title_gst || 'TAX INVOICE')), subtitle: sale.doc_type === 'CreditNote' ? ('AGAINST ' + ((Db.byId('Sales', sale.ref_id) || {}).bill_no || '')) : (simple || sale.template === 'Retail') ? 'RETAIL BILL · CUSTOMER COPY' : 'ORIGINAL FOR RECIPIENT',
       words: amountInWords_(num_(sale.total)), hsn: Object.keys(hsnRows).map(function (k) { var h = hsnRows[k]; return { hsn: h.hsn, taxable: round2_(h.taxable), cgst: round2_(h.cgst), sgst: round2_(h.sgst), igst: round2_(h.igst) }; }),
-      logo: Db.setting('pdf_show_logo', 'true') === 'true' ? logoDataUri_() : '', design: design_(s), upiQr: s.pdf_show_qr === 'true' ? Qr.dataUri(Qr.upi(s.upi_id, s.shop_name, num_(sale.pending) > 0 ? sale.pending : 0, 'Bill ' + sale.bill_no)) : '', due: num_(sale.pending) > 0 ? num_(sale.pending) : 0, dateFmt: fmtDate_(sale.date), custom: customPrint_(sale), hasOld: lines.some(function (l) { return l.line_type === 'OldPhone'; }), marginScheme: Db.setting('margin_scheme_old_phones', 'true') === 'true',
+      logo: Db.setting('pdf_show_logo', 'true') === 'true' ? logoDataUri_() : '', design: design_(s), zoom: fitZoom_(s, lines, payments), upiQr: s.pdf_show_qr === 'true' ? Qr.dataUri(Qr.upi(s.upi_id, s.shop_name, num_(sale.pending) > 0 ? sale.pending : 0, 'Bill ' + sale.bill_no)) : '', due: num_(sale.pending) > 0 ? num_(sale.pending) : 0, dateFmt: fmtDate_(sale.date), custom: customPrint_(sale), hasOld: lines.some(function (l) { return l.line_type === 'OldPhone'; }), marginScheme: Db.setting('margin_scheme_old_phones', 'true') === 'true',
       fmt: fmt_, esc: esc_
     };
     tpl.d.v = view_(sale, lines, tpl.d.payments, s, simple, inter, tpl.d.marginScheme);
-    var html = tpl.evaluate().getContent();
+    tpl.d.preview = !!preview;
+    return tpl.evaluate().getContent();
+  }
+  /** Preview ka PDF: Drive mein save NAHI hota, sirf blob lautata hai (Telegram par dikhane ke liye). */
+  function previewBlob(sale, lines, payments) {
+    return Utilities.newBlob(saleHtml_(sale, lines, payments, null, true), 'text/html', 'preview.html').getAs('application/pdf').setName('PREVIEW.pdf');
+  }
+  function generateSale(sale, lines, payments, exchange) {
+    var html = saleHtml_(sale, lines, payments, exchange, false);
+    var s = Db.settingsMap();
     var blob = Utilities.newBlob(html, 'text/html', 'bill.html').getAs('application/pdf').setName(String(sale.bill_no).replace(/\//g, '-') + '.pdf');
     var f = folder_(String(sale.date).slice(0, 7));
     // replace older version if regenerating
@@ -8898,7 +8943,7 @@ var Pdf = (function () {
   function resetLogoCache_() { logoCache_ = null; }
   /** Colours + texts the templates use; client-customisable from Settings ▸ Look & Bill design. */
   function design_(s) {
-    var terms = String(s.pdf_terms || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var terms = String(s.pdf_terms || '').split(/\r?\n/).map(function (x) { return x.trim().replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s+/, ''); }).filter(Boolean);   // bill khud number lagata hai; user ne '1.' likha ho to hata do
     if (!terms.length) terms = ['Goods once sold will not be taken back or exchanged.', "Warranty as per manufacturer's terms, at authorised service centres only.", 'No warranty for physical, liquid, burnt or tampered devices. Keep this bill for warranty claims.', 'Subject to ' + (s.shop_city || 'local') + ' jurisdiction only. E. & O.E.'];
     var pri = s.pdf_primary || PRODUCT.pdf.primary;
     return {
@@ -8938,6 +8983,17 @@ var Pdf = (function () {
     var taxWords = (!simple && tax > 0) ? 'GST (' + (inter ? 'IGST' : 'CGST + SGST') + '): ' + amountInWords_(rup).replace(/^Indian /, '').replace(/ Only$/, '') + (paise ? ' and ' + amountInWords_(paise).replace(/^Indian Rupees /, '').replace(/ Only$/, '') + ' Paise' : '') + ' Only' : '';
     var mob = String(sale.cust_mobile || '');
     return { nameA: nm[0] || '', nameB: nm.slice(1).join(' '), contacts: contacts, place: (STATES[st] || 'State').toUpperCase() + ' (' + st + ')', pct: pct, rows: rows, devices: devices, taxWords: taxWords, mobile: mob.length === 10 ? mob.slice(0, 5) + ' ' + mob.slice(5) : mob, paid: pays.filter(function (p) { return p.status !== 'Pending' && num_(p.amount) > 0; }) };
+  }
+  /**
+   * Bill hamesha ek hi panne par: andaazan oonchai nikaal kar, zaroorat ho to poora bill chhota kar dete hain.
+   * (Server panna naap nahi sakta, isliye ye andaaza hai; thoda bachaav rakha hai.)
+   */
+  function fitZoom_(s, lines, payments) {
+    var phones = (lines || []).filter(function (l) { return String(l.imei || ''); }).length, n = (lines || []).length;
+    var terms = String(s.pdf_terms || '').split(/\r?\n/).filter(function (x) { return x.trim(); }).length || 4;
+    var est = 600 + n * 52 + (phones === 1 ? 105 : phones > 1 ? 50 + phones * 24 : 0) + ((s.bank_name || s.bank_account || s.upi_id) ? 135 : 0) + terms * 15 + ((payments || []).length) * 26 + (s.pdf_footer ? 20 : 0);
+    var page = 1040;
+    return est <= page ? 1 : Math.max(0.28, Math.round(page / est * 100) / 100);
   }
   function logoDataUri_() {
     if (logoCache_ !== null) return logoCache_;
@@ -8998,7 +9054,7 @@ var Pdf = (function () {
     if (n) out.push(three(n));
     return 'Indian Rupees ' + out.join(' ') + ' Only';
   }
-  return { generateSale: generateSale, generateDebitNote: generateDebitNote, link: link, email: email, serve_: serve_, fmt: fmt_, amountInWords: amountInWords_, folderFor_: folder_, logoDataUri_: logoDataUri_, resetLogoCache_: resetLogoCache_, design_: design_, auto: auto, fileId: fileId_ };
+  return { previewBlob: previewBlob, generateSale: generateSale, generateDebitNote: generateDebitNote, link: link, email: email, serve_: serve_, fmt: fmt_, amountInWords: amountInWords_, folderFor_: folder_, logoDataUri_: logoDataUri_, resetLogoCache_: resetLogoCache_, design_: design_, auto: auto, fileId: fileId_ };
 })();
 
 
